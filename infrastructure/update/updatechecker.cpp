@@ -1,6 +1,7 @@
 #include "infrastructure/update/updatechecker.h"
 
 #include <QApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -192,6 +193,18 @@ std::optional<QString> UpdateChecker::parseReleaseVersion(
     const QByteArray &payload
 )
 {
+    const std::optional<ReleaseInfo> releaseInfo = parseReleaseInfo(payload);
+    if (!releaseInfo.has_value())
+    {
+        return std::nullopt;
+    }
+    return releaseInfo->version;
+}
+
+std::optional<ReleaseInfo> UpdateChecker::parseReleaseInfo(
+    const QByteArray &payload
+)
+{
     QJsonParseError parseError;
     const QJsonDocument document =
         QJsonDocument::fromJson(payload, &parseError);
@@ -200,17 +213,80 @@ std::optional<QString> UpdateChecker::parseReleaseVersion(
         return std::nullopt;
     }
 
-    const QJsonValue tagValue = document.object().value("tag_name");
+    const QJsonObject root = document.object();
+    const QJsonValue tagValue = root.value(QStringLiteral("tag_name"));
     if (!tagValue.isString())
     {
         return std::nullopt;
     }
 
-    const QString version =
-        normalizeVersionTag(tagValue.toString().trimmed());
-    return version.isEmpty()
-        ? std::nullopt
-        : std::optional<QString>(version);
+    const QString tagName = tagValue.toString().trimmed();
+    const QString version = normalizeVersionTag(tagName);
+    if (version.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    ReleaseInfo info;
+    info.tagName = tagName;
+    info.version = version;
+
+    const QJsonValue bodyValue = root.value(QStringLiteral("body"));
+    if (bodyValue.isString())
+    {
+        info.releaseNotes = bodyValue.toString();
+    }
+
+    const QJsonValue htmlUrlValue = root.value(QStringLiteral("html_url"));
+    if (htmlUrlValue.isString())
+    {
+        info.htmlUrl = htmlUrlValue.toString().trimmed();
+    }
+
+    const QJsonValue assetsValue = root.value(QStringLiteral("assets"));
+    if (assetsValue.isArray())
+    {
+        const QJsonArray assetsArray = assetsValue.toArray();
+        info.assets.reserve(assetsArray.size());
+        for (const QJsonValue &assetValue : assetsArray)
+        {
+            if (!assetValue.isObject())
+            {
+                continue;
+            }
+            const QJsonObject assetObject = assetValue.toObject();
+            const QJsonValue nameValue = assetObject.value(QStringLiteral("name"));
+            const QJsonValue urlValue =
+                assetObject.value(QStringLiteral("browser_download_url"));
+            if (!nameValue.isString() || !urlValue.isString())
+            {
+                continue;
+            }
+
+            const QString assetName = nameValue.toString().trimmed();
+            const QString downloadUrl = urlValue.toString().trimmed();
+            if (assetName.isEmpty() || downloadUrl.isEmpty())
+            {
+                continue;
+            }
+
+            ReleaseAsset asset;
+            asset.name = assetName;
+            asset.downloadUrl = downloadUrl;
+            const QJsonValue sizeValue = assetObject.value(QStringLiteral("size"));
+            if (sizeValue.isDouble() || sizeValue.isString())
+            {
+                const qint64 parsedSize = sizeValue.toInteger(-1);
+                if (parsedSize >= 0)
+                {
+                    asset.size = parsedSize;
+                }
+            }
+            info.assets.append(asset);
+        }
+    }
+
+    return info;
 }
 
 bool UpdateChecker::isNewerVersion(const QString &currentVersion, const QString &latestVersion)
@@ -251,10 +327,10 @@ void UpdateChecker::handleUiReply(QNetworkReply *reply)
         return;
     }
 
-    const std::optional<QString> latestVersion =
-        parseReleaseVersion(reply->readAll());
+    const std::optional<ReleaseInfo> releaseInfo =
+        parseReleaseInfo(reply->readAll());
     reply->deleteLater();
-    if (!latestVersion.has_value())
+    if (!releaseInfo.has_value())
     {
         const QString reason =
             QStringLiteral("响应中缺少有效的版本标签");
@@ -266,13 +342,14 @@ void UpdateChecker::handleUiReply(QNetworkReply *reply)
     }
 
     qInfo().noquote()
-        << "检查 UI 更新成功。最新版本：" + *latestVersion;
-    versions.uiLatest = *latestVersion;
+        << "检查 UI 更新成功。最新版本：" + releaseInfo->version;
+    versions.uiLatest = releaseInfo->version;
     emit versionInfoChanged(versions);
 
-    if (isNewerVersion(versions.uiVersion, *latestVersion))
+    if (isNewerVersion(versions.uiVersion, releaseInfo->version))
     {
-        emit uiUpdateAvailable(*latestVersion);
+        emit uiUpdateAvailable(releaseInfo->version);
+        emit uiReleaseAvailable(*releaseInfo);
     }
 }
 

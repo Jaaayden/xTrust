@@ -18,6 +18,8 @@
 #include <QSysInfo>
 #include <QTimer>
 
+#include <functional>
+
 #include "mainwindow.h"
 
 #include "application/applicationconstants.h"
@@ -30,6 +32,7 @@
 #include "infrastructure/update/updatechecker.h"
 #include "presentation/coordinators/connectionuicontroller.h"
 #include "presentation/dialogs/configurationguidedialog/configurationguidedialog.h"
+#include "presentation/dialogs/updatedialog/updatedialog.h"
 #include "presentation/main/profilecardwidget.h"
 #include "presentation/presentationhelpers.h"
 #include "ui_mainwindow.h"
@@ -67,6 +70,37 @@ QString trayStateMarker(ConnectionState state)
         return QStringLiteral("○");
     }
     return QStringLiteral("○");
+}
+
+void openUpdatePrompt(
+    QWidget *parent,
+    const QString &currentVersion,
+    const ReleaseInfo &releaseInfo,
+    const std::function<void()> &onInstallAndRestart
+)
+{
+    static QPointer<UpdateDialog> activeDialog;
+    if (activeDialog != nullptr)
+    {
+        activeDialog->show();
+        activeDialog->raise();
+        activeDialog->activateWindow();
+        return;
+    }
+
+    auto *dialog = new UpdateDialog(currentVersion, releaseInfo, parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::ApplicationModal);
+    QObject::connect(
+        dialog,
+        &UpdateDialog::installAndRestartRequested,
+        parent,
+        onInstallAndRestart
+    );
+    activeDialog = dialog;
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
 }
 }
 
@@ -127,27 +161,15 @@ MainWindow::MainWindow(
                     + "\n检查" + componentName + "更新失败"
                 );
             });
-    connect(updateChecker, &UpdateChecker::uiUpdateAvailable, this,
-            [this](const QString &latestVersion)
+    connect(updateChecker, &UpdateChecker::uiReleaseAvailable, this,
+            [this](const ReleaseInfo &releaseInfo)
             {
-                QMessageBox msgBox(this);
-                msgBox.setText("UI 版本更新");
-                msgBox.setInformativeText(
-                    "存在 UI 版本更新：" + latestVersion + "\n是否前往 Github 发布页面查看？"
+                openUpdatePrompt(
+                    this,
+                    updateChecker->versionInfo().uiVersion,
+                    releaseInfo,
+                    [this]() { gracefullyQuit(); }
                 );
-                msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-                msgBox.setDefaultButton(QMessageBox::Ok);
-
-                if (msgBox.exec() == QMessageBox::Ok)
-                {
-                    QDesktopServices::openUrl(
-                        QUrl(
-                            "https://github.com/" +
-                            ApplicationConstants::RepositoryName +
-                            "/releases/latest"
-                        )
-                    );
-                }
             });
 
     connect(applicationLogger, &ApplicationLogger::taggedEntryAdded, this,

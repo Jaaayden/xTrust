@@ -61,6 +61,7 @@ set(SOURCE_FILES
     infrastructure/platform/privileges.cpp
     infrastructure/settings/settingsprofileloader.cpp
     infrastructure/storage/applicationpaths.cpp
+    infrastructure/update/appupdater.cpp
     infrastructure/update/updatechecker.cpp
     infrastructure/platform/platformsystemproxybackend.cpp
     infrastructure/platform/systemproxyfunctions.cpp
@@ -75,6 +76,7 @@ set(SOURCE_FILES
     presentation/dialogs/configurationguidedialog/configurationguidedialog.cpp
     presentation/dialogs/graphcaptchawindow/graphcaptchawindow.cpp
     presentation/dialogs/graphcaptchawindow/captchacanvas.cpp
+    presentation/dialogs/updatedialog/updatedialog.cpp
     infrastructure/settings/profilemanager.cpp
     resource.qrc
 )
@@ -220,6 +222,16 @@ if(BUILD_TESTING)
     target_include_directories(updatechecker_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(updatechecker_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Core5Compat)
     add_test(NAME updatechecker_test COMMAND updatechecker_test)
+
+    add_executable(appupdater_test
+        tests/appupdater_test.cpp
+        infrastructure/update/appupdater.cpp
+        infrastructure/update/updatechecker.cpp
+        infrastructure/coreprocess/coreexecutable.cpp
+    )
+    target_include_directories(appupdater_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(appupdater_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Concurrent Qt::Core5Compat)
+    add_test(NAME appupdater_test COMMAND appupdater_test)
 
     add_executable(settingsmigrator_test
         tests/settingsmigrator_test.cpp
