@@ -1,34 +1,37 @@
 #include "ssologinwebview.h"
 #include "ui_ssologinwebview.h"
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLayout>
 #include <QLineEdit>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
+
+#if !defined(Q_OS_MACOS)
 #include <QWebChannel>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
 #include <QWebEngineScript>
 #include <QWebEngineView>
 #include <QtWebEngineCore>
+#include <memory>
+#endif
 
 namespace
 {
-QString safeStorageKey(const QString &profileId)
-{
-    QString key = profileId.isEmpty() ? QStringLiteral("default") : profileId;
-    key.replace(QRegularExpression("[^A-Za-z0-9_-]"), "_");
-    return key;
-}
-
+#if !defined(Q_OS_MACOS)
 QString loadWebChannelScript()
 {
     static const QString cached = []()
@@ -43,6 +46,7 @@ QString loadWebChannelScript()
     }();
     return cached;
 }
+#endif
 
 QString encodeJsonConfigForJs(
     const QString &username,
@@ -82,11 +86,20 @@ void SsoWebBridge::onAutoLoginOutcome(const QString &status, const QString &reas
     emit autoLoginOutcome(status, reason);
 }
 
+QString SsoLoginWebView::safeStorageKey(const QString &profileId)
+{
+    QString key = profileId.isEmpty() ? QStringLiteral("default") : profileId;
+    key.replace(QRegularExpression("[^A-Za-z0-9_-]"), "_");
+    return key;
+}
+
 SsoLoginWebView::SsoLoginWebView(QWidget *parent, const QString &profileId)
     : QDialog(parent)
     , ui(new Ui::SsoLoginWebView)
+#if !defined(Q_OS_MACOS)
     , webChannel(new QWebChannel(this))
     , webBridge(new SsoWebBridge(this))
+#endif
     , silentFallbackTimer(new QTimer(this))
 {
     ui->setupUi(this);
@@ -98,15 +111,30 @@ SsoLoginWebView::SsoLoginWebView(QWidget *parent, const QString &profileId)
     {
         layout()->activate();
     }
-    if (ui->webEngineView->width() <= 0 || ui->webEngineView->height() <= 0)
+    if (ui->webViewContainer->width() <= 0 || ui->webViewContainer->height() <= 0)
     {
-        ui->webEngineView->resize(936, 540);
+        ui->webViewContainer->resize(936, 540);
     }
 
     silentFallbackTimer->setSingleShot(true);
-    webChannel->registerObject(QStringLiteral("ssoBridge"), webBridge);
 
+#if defined(Q_OS_MACOS)
+    setupMacWebView(profileId);
+#else
+    webEngineView = new QWebEngineView(ui->webViewContainer);
+    webEngineView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    if (ui->webViewLayout != nullptr)
+    {
+        ui->webViewLayout->addWidget(webEngineView);
+    }
+    if (webEngineView->width() <= 0 || webEngineView->height() <= 0)
+    {
+        webEngineView->resize(936, 540);
+    }
+    webChannel->registerObject(QStringLiteral("ssoBridge"), webBridge);
     setupProfilePage(profileId);
+#endif
+
     setupConnections();
 }
 
@@ -116,6 +144,11 @@ SsoLoginWebView::~SsoLoginWebView()
     {
         silentFallbackTimer->stop();
     }
+#if defined(Q_OS_MACOS)
+    destroyMacWebView();
+    delete ui;
+    ui = nullptr;
+#else
     if (webEnginePage != nullptr)
     {
         webEnginePage->setWebChannel(nullptr);
@@ -123,13 +156,16 @@ SsoLoginWebView::~SsoLoginWebView()
         webEnginePage = nullptr;
     }
     delete ui;
+    ui = nullptr;
     if (webEngineProfile != nullptr)
     {
         delete webEngineProfile;
         webEngineProfile = nullptr;
     }
+#endif
 }
 
+#if !defined(Q_OS_MACOS)
 void SsoLoginWebView::setupProfilePage(const QString &profileId)
 {
     const QString key = safeStorageKey(profileId);
@@ -145,28 +181,39 @@ void SsoLoginWebView::setupProfilePage(const QString &profileId)
 
     webEnginePage = new QWebEnginePage(webEngineProfile);
     webEnginePage->setWebChannel(webChannel, QWebEngineScript::ApplicationWorld);
-    ui->webEngineView->setPage(webEnginePage);
+    webEngineView->setPage(webEnginePage);
 }
+#endif
 
 void SsoLoginWebView::setupConnections()
 {
-    connect(ui->backButton, &QToolButton::clicked, ui->webEngineView, &QWebEngineView::back);
-    connect(ui->forwardButton, &QToolButton::clicked, ui->webEngineView, &QWebEngineView::forward);
-    connect(ui->reloadButton, &QToolButton::clicked, ui->webEngineView, &QWebEngineView::reload);
     connect(ui->dialogButtonBox, &QDialogButtonBox::rejected, this, &SsoLoginWebView::reject);
-
     connect(silentFallbackTimer, &QTimer::timeout, this, &SsoLoginWebView::revealDialog);
+
+#if defined(Q_OS_MACOS)
+    connect(ui->backButton, &QToolButton::clicked, this, [this]() { macGoBack(); });
+    connect(ui->forwardButton, &QToolButton::clicked, this, [this]() { macGoForward(); });
+    connect(ui->reloadButton, &QToolButton::clicked, this, [this]() { macReload(); });
+    connect(ui->addressLineEdit, &QLineEdit::returnPressed, this, [this]()
+    {
+        const QUrl target = QUrl::fromUserInput(ui->addressLineEdit->text());
+        loadMacUrl(target);
+    });
+#else
+    connect(ui->backButton, &QToolButton::clicked, webEngineView, &QWebEngineView::back);
+    connect(ui->forwardButton, &QToolButton::clicked, webEngineView, &QWebEngineView::forward);
+    connect(ui->reloadButton, &QToolButton::clicked, webEngineView, &QWebEngineView::reload);
 
     connect(webBridge, &SsoWebBridge::credentialsObserved, this, &SsoLoginWebView::onCredentialsObserved);
     connect(webBridge, &SsoWebBridge::autoLoginOutcome, this, &SsoLoginWebView::onAutoLoginOutcome);
 
-    connect(ui->addressLineEdit, &QLineEdit::returnPressed, this, [&]()
+    connect(ui->addressLineEdit, &QLineEdit::returnPressed, this, [this]()
     {
         const QUrl target = QUrl::fromUserInput(ui->addressLineEdit->text());
-        ui->webEngineView->load(target);
+        webEngineView->load(target);
     });
 
-    connect(ui->webEngineView, &QWebEngineView::urlChanged, this, [&](const QUrl &url)
+    connect(webEngineView, &QWebEngineView::urlChanged, this, [this](const QUrl &url)
     {
         ui->addressLineEdit->setText(url.toString());
         if (!url.isEmpty() && !isCallbackUrl(url))
@@ -178,7 +225,7 @@ void SsoLoginWebView::setupConnections()
     connect(webEnginePage, &QWebEnginePage::loadFinished, this, &SsoLoginWebView::onPageLoadFinished);
 
     connect(webEnginePage, &QWebEnginePage::navigationRequested, this,
-            [&](QWebEngineNavigationRequest &request) {
+            [this](QWebEngineNavigationRequest &request) {
                 const bool isRedirect =
                     request.navigationType() == QWebEngineNavigationRequest::NavigationType::RedirectNavigation;
                 const bool isReturnedToCallback =
@@ -200,6 +247,7 @@ void SsoLoginWebView::setupConnections()
                     request.accept();
                 }
             });
+#endif
 }
 
 void SsoLoginWebView::setInitialUrl(const QUrl &url)
@@ -207,7 +255,11 @@ void SsoLoginWebView::setInitialUrl(const QUrl &url)
     if (!url.isEmpty())
     {
         ui->addressLineEdit->setText(url.toString());
-        ui->webEngineView->load(url);
+#if defined(Q_OS_MACOS)
+        loadMacUrl(url);
+#else
+        webEngineView->load(url);
+#endif
     }
 }
 
@@ -290,6 +342,84 @@ void SsoLoginWebView::setSilentFallbackTimeoutMs(int timeoutMs)
     silentFallbackTimeoutMs = qMax(50, timeoutMs);
 }
 
+bool SsoLoginWebView::hasPersistentCookieStorage() const
+{
+#if defined(Q_OS_MACOS)
+    return macHasPersistentCookieStorage();
+#else
+    return webEngineProfile != nullptr
+        && webEngineProfile->persistentCookiesPolicy() == QWebEngineProfile::ForcePersistentCookies;
+#endif
+}
+
+bool SsoLoginWebView::loadHtmlForTesting(const QString &html, const QUrl &baseUrl, int timeoutMs)
+{
+#if defined(Q_OS_MACOS)
+    return macLoadHtmlForTesting(html, baseUrl, timeoutMs);
+#else
+    if (webEnginePage == nullptr)
+    {
+        return false;
+    }
+    bool finished = false;
+    bool loaded = false;
+    QMetaObject::Connection conn = connect(
+        webEnginePage,
+        &QWebEnginePage::loadFinished,
+        this,
+        [&](bool ok)
+        {
+            loaded = ok;
+            finished = true;
+        }
+    );
+    webEnginePage->setHtml(html, baseUrl);
+    QElapsedTimer timer;
+    timer.start();
+    while (!finished && timer.elapsed() < timeoutMs)
+    {
+        QApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QThread::msleep(10);
+    }
+    disconnect(conn);
+    return finished && loaded;
+#endif
+}
+
+QVariant SsoLoginWebView::runJavaScriptForTesting(const QString &script, int timeoutMs)
+{
+#if defined(Q_OS_MACOS)
+    return macRunJavaScriptForTesting(script, timeoutMs);
+#else
+    if (webEnginePage == nullptr)
+    {
+        return {};
+    }
+    struct EvalState
+    {
+        bool finished = false;
+        QVariant result;
+    };
+    auto state = std::make_shared<EvalState>();
+    webEnginePage->runJavaScript(script, QWebEngineScript::MainWorld, [state](const QVariant &value)
+    {
+        state->result = value;
+        state->finished = true;
+    });
+    QElapsedTimer timer;
+    timer.start();
+    while (!state->finished && timer.elapsed() < timeoutMs)
+    {
+        QApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QThread::msleep(10);
+    }
+    return state->result;
+#endif
+}
+
+#if !defined(Q_OS_MACOS)
 QWebEngineProfile *SsoLoginWebView::profile() const
 {
     return webEngineProfile;
@@ -299,13 +429,33 @@ QWebEnginePage *SsoLoginWebView::page() const
 {
     return webEnginePage;
 }
+#else
+void SsoLoginWebView::handleMacUrlChanged(const QUrl &url)
+{
+    if (ui != nullptr && ui->addressLineEdit != nullptr)
+    {
+        ui->addressLineEdit->setText(url.toString());
+    }
+    if (!url.isEmpty() && !isCallbackUrl(url))
+    {
+        hasVisitedNonCallbackUrl = true;
+    }
+}
+#endif
 
 void SsoLoginWebView::onPageLoadFinished(bool ok)
 {
-    if (loginCompletedEmitted || webEnginePage == nullptr)
+    if (loginCompletedEmitted)
     {
         return;
     }
+
+#if !defined(Q_OS_MACOS)
+    if (webEnginePage == nullptr)
+    {
+        return;
+    }
+#endif
 
     if (!ok)
     {
@@ -323,6 +473,9 @@ void SsoLoginWebView::onPageLoadFinished(bool ok)
         autoLoginEnabled
     );
 
+#if defined(Q_OS_MACOS)
+    evaluateMacJavaScript(autoScript);
+#else
     const QString webChannelJs = loadWebChannelScript();
     QString fullScript;
     if (!webChannelJs.isEmpty())
@@ -337,6 +490,7 @@ void SsoLoginWebView::onPageLoadFinished(bool ok)
     }
 
     webEnginePage->runJavaScript(fullScript, QWebEngineScript::ApplicationWorld);
+#endif
 }
 
 void SsoLoginWebView::onCredentialsObserved(const QString &username, const QString &password)
@@ -793,7 +947,22 @@ QString SsoLoginWebView::buildAutoLoginScript(
     }, 150);
   }
 
-  if (typeof QWebChannel !== 'undefined' && typeof qt !== 'undefined' && qt.webChannelTransport && !state.bridge) {
+  if (!state.bridge
+      && window.webkit
+      && window.webkit.messageHandlers
+      && window.webkit.messageHandlers.ssoBridge
+      && typeof window.webkit.messageHandlers.ssoBridge.postMessage === 'function') {
+    const nativeBridge = window.webkit.messageHandlers.ssoBridge;
+    state.bridge = {
+      onCredentialsObserved: function(u, p) {
+        nativeBridge.postMessage({ type: 'credentials', username: u, password: p });
+      },
+      onAutoLoginOutcome: function(status, reason) {
+        nativeBridge.postMessage({ type: 'outcome', status: status, reason: reason });
+      }
+    };
+    flushBridge();
+  } else if (typeof QWebChannel !== 'undefined' && typeof qt !== 'undefined' && qt.webChannelTransport && !state.bridge) {
     new QWebChannel(qt.webChannelTransport, function(channel) {
       state.bridge = channel.objects.ssoBridge;
       flushBridge();
@@ -828,7 +997,11 @@ bool SsoLoginWebView::isCallbackUrl(const QUrl &url) const
 
 QUrl SsoLoginWebView::currentUrl() const
 {
-    return ui->webEngineView->url();
+#if defined(Q_OS_MACOS)
+    return macCurrentUrl();
+#else
+    return webEngineView != nullptr ? webEngineView->url() : QUrl();
+#endif
 }
 
 void SsoLoginWebView::reject()

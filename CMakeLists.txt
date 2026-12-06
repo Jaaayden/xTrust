@@ -19,7 +19,7 @@ endif()
 add_compile_definitions(PROJ_VER="${PROJ_VER}")
 message("PROJ_VER=${PROJ_VER}")
 
-find_package(Qt6 6.5 COMPONENTS
+set(QT_COMPONENTS
     Core
     Concurrent
     Gui
@@ -27,9 +27,12 @@ find_package(Qt6 6.5 COMPONENTS
     Network
     Svg
     Core5Compat
-    WebEngineWidgets
-    REQUIRED
 )
+if(NOT APPLE)
+    list(APPEND QT_COMPONENTS WebEngineWidgets)
+endif()
+
+find_package(Qt6 6.5 COMPONENTS ${QT_COMPONENTS} REQUIRED)
 
 
 set(SOURCE_FILES
@@ -96,7 +99,17 @@ if (WIN32)
     set(PLATFORM_LIBS wininet rasapi32 shell32)
 elseif(APPLE)
     message("Building for MacOS")
-    
+    enable_language(OBJCXX)
+
+    list(APPEND SOURCE_FILES
+        presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
+    )
+    set_source_files_properties(
+        presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
+        PROPERTIES COMPILE_FLAGS "-fobjc-arc"
+    )
+    set(PLATFORM_LIBS "-framework WebKit" "-framework Cocoa")
+
     set(MACOSX_BUNDLE_ICON_FILE icon.icns)
     
     set(app_icon_macos ${CMAKE_CURRENT_SOURCE_DIR}/resource/icon.icns)
@@ -132,10 +145,12 @@ target_link_libraries(${PROJECT_NAME}
         Qt::Network
         Qt::Svg
         Qt::Core5Compat
-        Qt::WebEngineWidgets
         SingleApplication::SingleApplication
         ${PLATFORM_LIBS}
 )
+if(NOT APPLE)
+    target_link_libraries(${PROJECT_NAME} Qt::WebEngineWidgets)
+endif()
 
 include(CTest)
 
@@ -311,7 +326,7 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 
-    add_executable(authdialogcoordinator_test
+    set(AUTH_DIALOG_COORDINATOR_TEST_SOURCES
         tests/authdialogcoordinator_test.cpp
         presentation/coordinators/authdialogcoordinator.cpp
         presentation/presentationhelpers.cpp
@@ -321,8 +336,19 @@ if(BUILD_TESTING)
         presentation/dialogs/graphcaptchawindow/captchacanvas.cpp
         presentation/dialogs/ssologinwebview/ssologinwebview.cpp
     )
+    if(APPLE)
+        list(APPEND AUTH_DIALOG_COORDINATOR_TEST_SOURCES
+            presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
+        )
+    endif()
+    add_executable(authdialogcoordinator_test ${AUTH_DIALOG_COORDINATOR_TEST_SOURCES})
     target_include_directories(authdialogcoordinator_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(authdialogcoordinator_test Qt::Core Qt::Gui Qt::Widgets Qt::WebEngineWidgets)
+    target_link_libraries(authdialogcoordinator_test Qt::Core Qt::Gui Qt::Widgets)
+    if(APPLE)
+        target_link_libraries(authdialogcoordinator_test "-framework WebKit" "-framework Cocoa")
+    else()
+        target_link_libraries(authdialogcoordinator_test Qt::WebEngineWidgets)
+    endif()
     add_test(NAME authdialogcoordinator_test COMMAND authdialogcoordinator_test)
     set_tests_properties(authdialogcoordinator_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

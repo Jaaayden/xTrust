@@ -165,7 +165,7 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
-          modules: 'qt5compat qtpositioning qtwebchannel qtwebengine'
+          modules: 'qt5compat'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-macos_clang_x64'
 
@@ -270,7 +270,7 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
-          modules: 'qt5compat qtpositioning qtwebchannel qtwebengine'
+          modules: 'qt5compat'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-macos_clang_arm64'
 

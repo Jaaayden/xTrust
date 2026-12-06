@@ -5,11 +5,16 @@
 #include <QDialog>
 #include <QString>
 #include <QUrl>
+#include <QVariant>
 
 class QTimer;
+
+#if !defined(Q_OS_MACOS)
 class QWebChannel;
 class QWebEnginePage;
 class QWebEngineProfile;
+class QWebEngineView;
+#endif
 
 namespace Ui
 {
@@ -63,8 +68,20 @@ public:
     void setSilentFallbackTimeoutMs(int timeoutMs);
 
     QUrl currentUrl() const;
+    bool hasPersistentCookieStorage() const;
+    bool loadHtmlForTesting(
+        const QString &html,
+        const QUrl &baseUrl = QUrl(QStringLiteral("https://ids.example.com/login")),
+        int timeoutMs = 5000
+    );
+    QVariant runJavaScriptForTesting(const QString &script, int timeoutMs = 3000);
+
+#if !defined(Q_OS_MACOS)
     QWebEngineProfile *profile() const;
     QWebEnginePage *page() const;
+#endif
+
+    static QString safeStorageKey(const QString &profileId);
 
     static QString buildAutoLoginScript(
         const QString &username,
@@ -85,7 +102,23 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+#if defined(Q_OS_MACOS)
+    friend struct MacWebViewPrivate;
+    void setupMacWebView(const QString &profileId);
+    void destroyMacWebView();
+    void loadMacUrl(const QUrl &url);
+    void evaluateMacJavaScript(const QString &script);
+    void macGoBack();
+    void macGoForward();
+    void macReload();
+    QUrl macCurrentUrl() const;
+    bool macHasPersistentCookieStorage() const;
+    bool macLoadHtmlForTesting(const QString &html, const QUrl &baseUrl, int timeoutMs);
+    QVariant macRunJavaScriptForTesting(const QString &script, int timeoutMs);
+    void handleMacUrlChanged(const QUrl &url);
+#else
     void setupProfilePage(const QString &profileId);
+#endif
     void setupConnections();
     void onPageLoadFinished(bool ok);
     void onCredentialsObserved(const QString &username, const QString &password);
@@ -95,10 +128,15 @@ private:
     bool isCallbackUrl(const QUrl &url) const;
 
     Ui::SsoLoginWebView *ui;
+#if defined(Q_OS_MACOS)
+    struct MacWebViewPrivate *macPrivate = nullptr;
+#else
+    QWebEngineView *webEngineView = nullptr;
     QWebEngineProfile *webEngineProfile = nullptr;
     QWebEnginePage *webEnginePage = nullptr;
     QWebChannel *webChannel = nullptr;
     SsoWebBridge *webBridge = nullptr;
+#endif
     QTimer *silentFallbackTimer = nullptr;
 
     QUrl callbackServerUrl;

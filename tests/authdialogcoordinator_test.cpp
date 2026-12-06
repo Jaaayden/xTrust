@@ -8,10 +8,8 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QToolButton>
 #include <QVariant>
-#include <QWebEnginePage>
-#include <QWebEngineProfile>
-#include <QWebEngineScript>
 #include <QWidget>
 
 #include <functional>
@@ -40,34 +38,18 @@ bool waitUntil(const std::function<bool()> &predicate, int timeoutMs = 5000)
     return true;
 }
 
-QVariant evalMainWorldSync(QWebEnginePage *page, const QString &script)
+QVariant evalMainWorldSync(SsoLoginWebView &view, const QString &script)
 {
-    bool finished = false;
-    QVariant result;
-    page->runJavaScript(script, QWebEngineScript::MainWorld, [&](const QVariant &value)
-    {
-        result = value;
-        finished = true;
-    });
-    waitUntil([&]() { return finished; }, 3000);
-    return result;
+    return view.runJavaScriptForTesting(script, 3000);
 }
 
-bool loadHtmlAndWait(SsoLoginWebView &view, const QString &html, const QUrl &baseUrl = QUrl(QStringLiteral("https://ids.example.com/login")))
+bool loadHtmlAndWait(
+    SsoLoginWebView &view,
+    const QString &html,
+    const QUrl &baseUrl = QUrl(QStringLiteral("https://ids.example.com/login"))
+)
 {
-    bool loaded = false;
-    QMetaObject::Connection conn = QObject::connect(
-        view.page(),
-        &QWebEnginePage::loadFinished,
-        [&](bool ok)
-        {
-            loaded = ok;
-        }
-    );
-    view.page()->setHtml(html, baseUrl);
-    const bool ok = waitUntil([&]() { return loaded; }, 5000);
-    QObject::disconnect(conn);
-    return ok;
+    return view.loadHtmlForTesting(html, baseUrl, 5000);
 }
 
 bool queuesAndLabelsConcurrentAuthDialogs()
@@ -184,10 +166,20 @@ bool propagatesSsoAutoLoginConfigAndSilentMode()
         return false;
     }
 
-    if (webView->profile() == nullptr
-        || webView->profile()->persistentCookiesPolicy() != QWebEngineProfile::ForcePersistentCookies)
+    auto *backButton = webView->findChild<QToolButton *>("backButton");
+    auto *forwardButton = webView->findChild<QToolButton *>("forwardButton");
+    auto *reloadButton = webView->findChild<QToolButton *>("reloadButton");
+    if (backButton == nullptr || backButton->text() != QStringLiteral("‹")
+        || forwardButton == nullptr || forwardButton->text() != QStringLiteral("›")
+        || reloadButton == nullptr || reloadButton->text() != QStringLiteral("↻"))
     {
-        qCritical() << "persistent cookies policy is not ForcePersistentCookies";
+        qCritical() << "Navigation bar buttons missing crisp symbols";
+        return false;
+    }
+
+    if (!webView->hasPersistentCookieStorage())
+    {
+        qCritical() << "Persistent cookie storage is not enabled";
         return false;
     }
 
@@ -302,10 +294,10 @@ bool persistsCapturedCredentialsOnCallback()
         return false;
     }
 
-    // Wait briefly for QWebChannel handshake inside ApplicationWorld
+    // Wait briefly for web bridge initialization
     waitUntil([]() { return false; }, 120);
 
-    evalMainWorldSync(webView->page(), QStringLiteral(R"JS(
+    evalMainWorldSync(*webView, QStringLiteral(R"JS(
         const u = document.getElementById('u');
         const p = document.getElementById('p');
         u.value = 'manual_user';
@@ -356,7 +348,7 @@ bool persistsCapturedCredentialsOnCallback()
         return false;
     }
     waitUntil([]() { return false; }, 120);
-    evalMainWorldSync(webView->page(), QStringLiteral(R"JS(
+    evalMainWorldSync(*webView, QStringLiteral(R"JS(
         const u = document.getElementById('u');
         const p = document.getElementById('p');
         u.value = 'other_user';
@@ -394,9 +386,11 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
     if (script.contains(QStringLiteral("</script>"))
         || !script.contains(QStringLiteral("\\u003c/script>"))
         || !script.contains(QStringLiteral("\\u2028"))
-        || script.contains(QStringLiteral("\"alice\";")))
+        || script.contains(QStringLiteral("\"alice\";"))
+        || !script.contains(QStringLiteral("window.webkit.messageHandlers.ssoBridge"))
+        || !script.contains(QStringLiteral("qt.webChannelTransport")))
     {
-        qCritical() << "buildAutoLoginScript did not safely JSON-encode special characters";
+        qCritical() << "buildAutoLoginScript did not safely JSON-encode special characters or bridge transport";
         return false;
     }
 
@@ -445,7 +439,7 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
         const bool submitted = waitUntil([&]()
         {
             return view.hasAutoSubmittedOnce()
-                && evalMainWorldSync(view.page(), QStringLiteral("window.__submitCount || 0")).toInt() == 1;
+                && evalMainWorldSync(view, QStringLiteral("window.__submitCount || 0")).toInt() == 1;
         }, 4000);
         if (!submitted)
         {
@@ -453,10 +447,10 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
             return false;
         }
 
-        const QString filledUser = evalMainWorldSync(view.page(), QStringLiteral("document.getElementById('user').value")).toString();
-        const QString filledPass = evalMainWorldSync(view.page(), QStringLiteral("document.getElementById('pass').value")).toString();
-        const int inputEvents = evalMainWorldSync(view.page(), QStringLiteral("window.__inputEvents")).toInt();
-        const int changeEvents = evalMainWorldSync(view.page(), QStringLiteral("window.__changeEvents")).toInt();
+        const QString filledUser = evalMainWorldSync(view, QStringLiteral("document.getElementById('user').value")).toString();
+        const QString filledPass = evalMainWorldSync(view, QStringLiteral("document.getElementById('pass').value")).toString();
+        const int inputEvents = evalMainWorldSync(view, QStringLiteral("window.__inputEvents")).toInt();
+        const int changeEvents = evalMainWorldSync(view, QStringLiteral("window.__changeEvents")).toInt();
         if (filledUser != trickyUser || filledPass != trickyPass || inputEvents < 2 || changeEvents < 2)
         {
             qCritical() << "Filled values or dispatched events mismatch:" << filledUser << inputEvents << changeEvents;
@@ -470,7 +464,7 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
             return false;
         }
         const bool revealedOnSecondLoad = waitUntil([&]() { return view.isVisible(); }, 3000);
-        const int secondSubmitCount = evalMainWorldSync(view.page(), QStringLiteral("window.__submitCount || 0")).toInt();
+        const int secondSubmitCount = evalMainWorldSync(view, QStringLiteral("window.__submitCount || 0")).toInt();
         if (!revealedOnSecondLoad || secondSubmitCount != 0)
         {
             qCritical() << "Second load was not blocked/revealed:" << revealedOnSecondLoad << secondSubmitCount;
@@ -507,7 +501,7 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
         const bool spaDone = waitUntil([&]()
         {
             return view.hasAutoSubmittedOnce()
-                && evalMainWorldSync(view.page(), QStringLiteral("window.__spaSubmitted === true")).toBool();
+                && evalMainWorldSync(view, QStringLiteral("window.__spaSubmitted === true")).toBool();
         }, 4000);
         if (!spaDone)
         {
@@ -543,7 +537,7 @@ bool buildsSafeJsonEncodedAutoFillScriptAndExecutesGuards()
         }
         if (!waitUntil([&]() { return view.isVisible(); }, 3000)
             || view.hasAutoSubmittedOnce()
-            || evalMainWorldSync(view.page(), QStringLiteral("window.__submitted === true")).toBool())
+            || evalMainWorldSync(view, QStringLiteral("window.__submitted === true")).toBool())
         {
             qCritical() << "Captcha guard failed to block auto-submit and reveal dialog";
             return false;
