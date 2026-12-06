@@ -69,6 +69,7 @@ set(SOURCE_FILES
     infrastructure/platform/platformsystemproxybackend.cpp
     infrastructure/platform/systemproxyfunctions.cpp
     infrastructure/coreprocess/zjuconnectprocess.cpp
+    infrastructure/network/socks5healthproxy.cpp
     presentation/presentationhelpers.cpp
     presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
     presentation/dialogs/settingwindow/settingwindow.cpp
@@ -194,6 +195,14 @@ if(BUILD_TESTING)
     target_include_directories(coreoutputbuffer_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(coreoutputbuffer_test Qt::Core)
     add_test(NAME coreoutputbuffer_test COMMAND coreoutputbuffer_test)
+
+    add_executable(socks5healthproxy_test
+        tests/socks5healthproxy_test.cpp
+        infrastructure/network/socks5healthproxy.cpp
+    )
+    target_include_directories(socks5healthproxy_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(socks5healthproxy_test Qt::Core Qt::Network)
+    add_test(NAME socks5healthproxy_test COMMAND socks5healthproxy_test)
 
     add_executable(settingsprofileloader_test
         tests/settingsprofileloader_test.cpp

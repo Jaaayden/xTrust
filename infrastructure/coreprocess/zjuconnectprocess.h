@@ -6,6 +6,8 @@
 #include "application/coreprocess.h"
 #include "infrastructure/coreprocess/coreoutputbuffer.h"
 
+class Socks5HealthProxy;
+
 class ZjuConnectProcess : public CoreProcess
 {
 Q_OBJECT
@@ -31,6 +33,7 @@ private:
     QProcess *zjuConnectProcess;
 
     QTemporaryDir *tempDir = nullptr;
+    Socks5HealthProxy *socks5HealthProxy = nullptr;
 
     CoreOutputBuffer standardOutputBuffer;
     CoreOutputBuffer standardErrorBuffer;

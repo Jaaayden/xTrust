@@ -2,6 +2,7 @@
 #include "infrastructure/coreprocess/corecommandbuilder.h"
 #include "infrastructure/coreprocess/consoleoutputdecoder.h"
 #include "infrastructure/coreprocess/coreoutputparser.h"
+#include "infrastructure/network/socks5healthproxy.h"
 #include "infrastructure/platform/privileges.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include <qcontainerfwd.h>
@@ -9,8 +10,33 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QTcpServer>
 
-ZjuConnectProcess::ZjuConnectProcess(QObject *parent) : CoreProcess(parent)
+namespace
+{
+quint16 allocateEphemeralLoopbackPort(quint16 excludedPort)
+{
+    for (int attempt = 0; attempt < 16; ++attempt)
+    {
+        QTcpServer probe;
+        if (!probe.listen(QHostAddress::LocalHost, 0))
+        {
+            continue;
+        }
+        const quint16 candidate = probe.serverPort();
+        probe.close();
+        if (candidate != 0 && candidate != excludedPort)
+        {
+            return candidate;
+        }
+    }
+    return 0;
+}
+} // namespace
+
+ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
+    : CoreProcess(parent),
+      socks5HealthProxy(new Socks5HealthProxy(this))
 {
     zjuConnectProcess = new QProcess(this);
 
@@ -42,6 +68,10 @@ ZjuConnectProcess::ZjuConnectProcess(QObject *parent) : CoreProcess(parent)
 
     connect(zjuConnectProcess, &QProcess::finished, this, [&]()
     {
+        if (socks5HealthProxy != nullptr)
+        {
+            socks5HealthProxy->stop();
+        }
         processOutput(standardOutputBuffer, zjuConnectProcess->readAllStandardOutput(), true);
         processOutput(standardErrorBuffer, zjuConnectProcess->readAllStandardError(), true);
         stopRequested = false;
@@ -111,6 +141,10 @@ void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
             emit ssoAuth();
             break;
         case CoreOutputEvent::ClientStarted:
+            if (socks5HealthProxy != nullptr)
+            {
+                socks5HealthProxy->setHealthy(true);
+            }
             emit connectionEstablished();
             break;
         case CoreOutputEvent::CaptchaFailed:
@@ -198,6 +232,40 @@ QString ZjuConnectProcess::copyCoreForAppImage(const QString &programPath)
 
 void ZjuConnectProcess::start(const ConnectionProfile &profile)
 {
+    if (socks5HealthProxy != nullptr)
+    {
+        socks5HealthProxy->stop();
+    }
+
+    ConnectionProfile effectiveProfile = profile;
+    const QString configuredSocksBind = profile.proxy.socksBind.trimmed();
+    if (!configuredSocksBind.isEmpty())
+    {
+        QHostAddress listenHost;
+        quint16 listenPort = 0;
+        if (Socks5HealthProxy::parseBindAddress(configuredSocksBind, listenHost, listenPort)
+            && listenPort > 0)
+        {
+            const quint16 upstreamPort = allocateEphemeralLoopbackPort(listenPort);
+            if (upstreamPort == 0
+                || !socks5HealthProxy->start(listenHost, listenPort, upstreamPort))
+            {
+                qWarning().noquote()
+                    << QStringLiteral("SOCKS5 健康检查代理监听失败（%1）：%2")
+                           .arg(configuredSocksBind, socks5HealthProxy->errorString());
+                emit error(ZJU_ERROR::LISTEN_FAILED);
+                emit finished();
+                return;
+            }
+            socks5HealthProxy->setHealthy(false);
+            effectiveProfile.proxy.socksBind = QStringLiteral("127.0.0.1:%1").arg(upstreamPort);
+            qInfo().noquote()
+                << QStringLiteral("SOCKS5 健康检查前置代理已监听 %1（测活域名 http://%2/ -> 上游 127.0.0.1:%3）")
+                       .arg(configuredSocksBind, QString::fromLatin1(Socks5HealthProxy::HealthCheckDomain))
+                       .arg(upstreamPort);
+        }
+    }
+
     CoreRuntimePaths runtimePaths;
 
     // Both protocols can require a graph captcha. The UI chooses the response
@@ -209,34 +277,34 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     }
     runtimePaths.graphCodeFile = tempDir->filePath("graph.jpg");
 
-    if (profile.endpoint.protocol == "atrust")
+    if (effectiveProfile.endpoint.protocol == "atrust")
     {
-        runtimePaths.clientDataFile = ApplicationPaths::clientDataFile(profile.profileId);
+        runtimePaths.clientDataFile = ApplicationPaths::clientDataFile(effectiveProfile.profileId);
     }
 
     const ApplicationPaths::DebugArtifactPaths debugPaths =
         ApplicationPaths::createDebugArtifactFiles(
-            profile.profileId,
-            profile.debug.capturePcap,
-            profile.debug.exportTlsKeys
+            effectiveProfile.profileId,
+            effectiveProfile.debug.capturePcap,
+            effectiveProfile.debug.exportTlsKeys
         );
     runtimePaths.debugPcapFile = debugPaths.pcapFile;
     runtimePaths.debugTlsLogFile = debugPaths.tlsLogFile;
 
-    const CoreCommand command = CoreCommandBuilder::build(profile, runtimePaths);
+    const CoreCommand command = CoreCommandBuilder::build(effectiveProfile, runtimePaths);
     qInfo().noquote() << "VPN 启动！参数：" + command.loggableCommandLine();
 
-    if (!profile.credentials.totpSecret.isEmpty())
+    if (!effectiveProfile.credentials.totpSecret.isEmpty())
     {
         qInfo().noquote() << "使用了 TOTP";
     }
-    if (profile.endpoint.protocol == "easyconnect"
-        && !profile.credentials.certFile.isEmpty())
+    if (effectiveProfile.endpoint.protocol == "easyconnect"
+        && !effectiveProfile.credentials.certFile.isEmpty())
     {
         qInfo().noquote() << "使用了证书文件";
     }
 
-    QString programToStart = profile.program;
+    QString programToStart = effectiveProfile.program;
     QStringList finalArgs = command.arguments;
     QProcessEnvironment processEnvironment = QProcessEnvironment::systemEnvironment();
     for (const QString &name : command.clearedEnvironmentVariables)
@@ -250,7 +318,7 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     }
 
 #if defined(Q_OS_UNIX)
-    if (profile.tunnel.tunMode && !Privileges::isElevated())
+    if (effectiveProfile.tunnel.tunMode && !Privileges::isElevated())
     {
         programToStart = copyCoreForAppImage(programToStart);
 
@@ -272,6 +340,10 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     zjuConnectProcess->waitForStarted();
     if (zjuConnectProcess->state() == QProcess::NotRunning)
     {
+        if (socks5HealthProxy != nullptr)
+        {
+            socks5HealthProxy->stop();
+        }
         emit finished();
     }
     else
@@ -282,8 +354,17 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
 
 void ZjuConnectProcess::stop()
 {
+    if (socks5HealthProxy != nullptr)
+    {
+        socks5HealthProxy->setHealthy(false);
+    }
+
     if (zjuConnectProcess->state() == QProcess::NotRunning)
     {
+        if (socks5HealthProxy != nullptr)
+        {
+            socks5HealthProxy->stop();
+        }
         return;
     }
 
@@ -305,6 +386,11 @@ void ZjuConnectProcess::writeInput(const QByteArray &data)
 
 ZjuConnectProcess::~ZjuConnectProcess()
 {
+    if (socks5HealthProxy != nullptr)
+    {
+        socks5HealthProxy->stop();
+    }
+
     disconnect(zjuConnectProcess, nullptr, this, nullptr);
 
     if (zjuConnectProcess->state() == QProcess::NotRunning)
