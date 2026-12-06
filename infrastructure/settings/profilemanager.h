@@ -9,7 +9,14 @@
 class ProfileManager : public ProfileBackend
 {
 public:
-    explicit ProfileManager(const QString &storageRoot = {});
+    /**
+     * @brief Constructs a profile manager rooted at @p storageRoot, optionally
+     *        importing configuration files once from @p legacyAppRoot.
+     */
+    explicit ProfileManager(
+        const QString &storageRoot = {},
+        const QString &legacyAppRoot = {}
+    );
 
     QStringList listProfiles() const override;
 
@@ -37,6 +44,12 @@ public:
     bool silentStartEnabled() const override;
 
     void setSilentStartEnabled(bool enabled) const;
+
+    /**
+     * @brief Copies legacy app config files non-destructively when the current
+     *        config root has no profiles, state.ini, or config.ini yet.
+     */
+    void migrateLegacyAppConfig(const QString &legacyRootPath) const;
 
 private:
     QString configRootPath;

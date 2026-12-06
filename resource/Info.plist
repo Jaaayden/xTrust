@@ -4,18 +4,20 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-CN</string>
+	<key>CFBundleDisplayName</key>
+	<string>xTrust</string>
 	<key>CFBundleExecutable</key>
-	<string>EZ4Connect</string>
+	<string>xTrust</string>
 	<key>CFBundleIconFile</key>
 	<string>icon.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.github.chenx-dust.EZ4Connect</string>
+	<string>com.github.jaaayden.xTrust</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLongVersionString</key>
-	<string>EZ4Connect</string>
+	<string>xTrust</string>
 	<key>CFBundleName</key>
-	<string>EZ4Connect</string>
+	<string>xTrust</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

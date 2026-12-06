@@ -5,9 +5,9 @@
 
 namespace ApplicationConstants
 {
-const inline QString RepositoryName("chenx-dust/EZ4Connect");
+const inline QString RepositoryName("Jaaayden/xTrust");
 const inline QString CoreRepositoryName("Mythologyli/zju-connect");
-const inline QString ApplicationName("EZ4Connect");
+const inline QString ApplicationName("xTrust");
 constexpr inline int ConfigVersion = 8;
 }
 

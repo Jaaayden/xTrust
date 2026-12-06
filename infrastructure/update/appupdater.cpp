@@ -134,7 +134,7 @@ QNetworkRequest createDownloadRequest(const QString &urlString)
         : QCoreApplication::applicationVersion();
     request.setHeader(
         QNetworkRequest::UserAgentHeader,
-        QStringLiteral("EZ4Connect/%1").arg(version)
+        QStringLiteral("xTrust/%1").arg(version)
     );
     return request;
 }
@@ -149,7 +149,7 @@ bool canWriteDirectory(const QString &dirPath)
 
     QFile probe(
         QDir(dirPath).filePath(
-            QStringLiteral(".ez4connect-update-write-test-%1")
+            QStringLiteral(".xtrust-update-write-test-%1")
                 .arg(QCoreApplication::applicationPid())
         )
     );
@@ -702,20 +702,22 @@ QString AppUpdater::powerShellQuote(const QString &value)
 
 QString AppUpdater::macAppBundlePathFromAppDir(const QString &appDirPath)
 {
-    QDir dir(QDir::cleanPath(appDirPath));
-    if (dir.dirName() != QStringLiteral("MacOS"))
+    const QFileInfo macOsInfo(QDir::cleanPath(appDirPath));
+    if (macOsInfo.fileName() != QStringLiteral("MacOS"))
     {
         return {};
     }
-    if (!dir.cdUp() || dir.dirName() != QStringLiteral("Contents"))
+    const QFileInfo contentsInfo(macOsInfo.path());
+    if (contentsInfo.fileName() != QStringLiteral("Contents"))
     {
         return {};
     }
-    if (!dir.cdUp() || !dir.dirName().endsWith(QStringLiteral(".app"), Qt::CaseInsensitive))
+    const QFileInfo bundleInfo(contentsInfo.path());
+    if (!bundleInfo.fileName().endsWith(QStringLiteral(".app"), Qt::CaseInsensitive))
     {
         return {};
     }
-    return dir.absolutePath();
+    return bundleInfo.absoluteFilePath();
 }
 
 bool AppUpdater::isMacAppTranslocated(const QString &bundlePath)

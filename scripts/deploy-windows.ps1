@@ -1,9 +1,9 @@
 # Windows deployment script
-# Usage: .\deploy-windows.ps1 -TargetName "EZ4Connect" -DisplayName "EZ4Connect" -BuildDir "build" -Architecture "amd64" -Nightly "false"
+# Usage: .\deploy-windows.ps1 -TargetName "xTrust" -DisplayName "xTrust" -BuildDir "build" -Architecture "amd64" -Nightly "false"
 
 param(
-    [string]$TargetName = "EZ4Connect",
-    [string]$DisplayName = "EZ4Connect",
+    [string]$TargetName = "xTrust",
+    [string]$DisplayName = "xTrust",
     [string]$BuildDir = "build",
     [string]$Architecture = "amd64",
     [string]$Nightly = "false"

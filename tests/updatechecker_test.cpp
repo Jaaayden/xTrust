@@ -82,12 +82,12 @@ bool parsesFullReleaseInfo()
 {
     const QByteArray payload = R"({
         "tag_name": "v2.4.0",
-        "html_url": "https://github.com/chenx-dust/EZ4Connect/releases/tag/v2.4.0",
+        "html_url": "https://github.com/Jaaayden/xTrust/releases/tag/v2.4.0",
         "body": "## What's New\n- Auto updater",
         "assets": [
             {
-                "name": "EZ4Connect-v2.4.0-macos-arm64.dmg",
-                "browser_download_url": "https://example.com/EZ4Connect-v2.4.0-macos-arm64.dmg",
+                "name": "xTrust-v2.4.0-macos-arm64.dmg",
+                "browser_download_url": "https://example.com/xTrust-v2.4.0-macos-arm64.dmg",
                 "size": 12345678
             },
             {
@@ -112,11 +112,11 @@ bool parsesFullReleaseInfo()
     const bool passed =
         info->tagName == QStringLiteral("v2.4.0")
         && info->version == QStringLiteral("2.4.0")
-        && info->htmlUrl == QStringLiteral("https://github.com/chenx-dust/EZ4Connect/releases/tag/v2.4.0")
+        && info->htmlUrl == QStringLiteral("https://github.com/Jaaayden/xTrust/releases/tag/v2.4.0")
         && info->releaseNotes == QStringLiteral("## What's New\n- Auto updater")
         && info->assets.size() == 2
-        && info->assets.at(0).name == QStringLiteral("EZ4Connect-v2.4.0-macos-arm64.dmg")
-        && info->assets.at(0).downloadUrl == QStringLiteral("https://example.com/EZ4Connect-v2.4.0-macos-arm64.dmg")
+        && info->assets.at(0).name == QStringLiteral("xTrust-v2.4.0-macos-arm64.dmg")
+        && info->assets.at(0).downloadUrl == QStringLiteral("https://example.com/xTrust-v2.4.0-macos-arm64.dmg")
         && info->assets.at(0).size == 12345678
         && info->assets.at(1).name == QStringLiteral("SHA256SUMS.txt")
         && info->assets.at(1).size == 512

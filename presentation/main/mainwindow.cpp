@@ -412,7 +412,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         event->ignore();
         hide();
         showNotification(
-            "EZ4Connect",
+            "xTrust",
             "仍有 VPN 连接在后台运行，程序已最小化到系统托盘，单击图标可恢复窗口。",
             QSystemTrayIcon::MessageIcon::Information
         );
@@ -434,7 +434,7 @@ void MainWindow::changeEvent(QEvent *event)
             event->ignore();
             hide();
             showNotification(
-                "EZ4Connect",
+                "xTrust",
                 "程序已最小化到系统托盘，单击图标可恢复窗口。",
                 QSystemTrayIcon::MessageIcon::Information
             );
@@ -1136,7 +1136,7 @@ void MainWindow::promptFirstLaunchGuide()
 {
     promptConfigurationGuide(
         selectedProfileId,
-        "欢迎使用 EZ4Connect",
+        "欢迎使用 xTrust",
         "检测到这是首次启动，是否现在配置 VPN 服务器？"
     );
 }

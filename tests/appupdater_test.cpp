@@ -28,15 +28,15 @@ bool selectsPlatformAndArchAssets()
     release.tagName = QStringLiteral("v2.0.0");
     release.assets = {
         makeAsset(QStringLiteral("SHA256SUMS.txt"), 256),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-macos-arm64.zip")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-macos-arm64.tar")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-macos-arm64.dmg")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-macos-x64.dmg")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-darwin-x64.dmg.blockmap")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-windows-x64.zip")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-windows-arm64.zip")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-linux-x64.AppImage")),
-        makeAsset(QStringLiteral("EZ4Connect-v2.0.0-linux-arm64.AppImage"))
+        makeAsset(QStringLiteral("xTrust-v2.0.0-macos-arm64.zip")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-macos-arm64.tar")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-macos-arm64.dmg")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-macos-x64.dmg")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-darwin-x64.dmg.blockmap")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-windows-x64.zip")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-windows-arm64.zip")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-linux-x64.AppImage")),
+        makeAsset(QStringLiteral("xTrust-v2.0.0-linux-arm64.AppImage"))
     };
 
     const auto macArm = AppUpdater::selectReleaseAsset(
@@ -58,12 +58,12 @@ bool selectsPlatformAndArchAssets()
         release, AppUpdater::Platform::Linux, AppUpdater::Arch::Arm64
     );
 
-    if (!macArm.has_value() || macArm->name != QStringLiteral("EZ4Connect-v2.0.0-macos-arm64.dmg")
-        || !macX64.has_value() || macX64->name != QStringLiteral("EZ4Connect-v2.0.0-macos-x64.dmg")
-        || !winX64.has_value() || winX64->name != QStringLiteral("EZ4Connect-v2.0.0-windows-x64.zip")
-        || !winArm.has_value() || winArm->name != QStringLiteral("EZ4Connect-v2.0.0-windows-arm64.zip")
-        || !linuxX64.has_value() || linuxX64->name != QStringLiteral("EZ4Connect-v2.0.0-linux-x64.AppImage")
-        || !linuxArm.has_value() || linuxArm->name != QStringLiteral("EZ4Connect-v2.0.0-linux-arm64.AppImage"))
+    if (!macArm.has_value() || macArm->name != QStringLiteral("xTrust-v2.0.0-macos-arm64.dmg")
+        || !macX64.has_value() || macX64->name != QStringLiteral("xTrust-v2.0.0-macos-x64.dmg")
+        || !winX64.has_value() || winX64->name != QStringLiteral("xTrust-v2.0.0-windows-x64.zip")
+        || !winArm.has_value() || winArm->name != QStringLiteral("xTrust-v2.0.0-windows-arm64.zip")
+        || !linuxX64.has_value() || linuxX64->name != QStringLiteral("xTrust-v2.0.0-linux-x64.AppImage")
+        || !linuxArm.has_value() || linuxArm->name != QStringLiteral("xTrust-v2.0.0-linux-arm64.AppImage"))
     {
         qCritical() << "selectsPlatformAndArchAssets primary assertions failed";
         return false;
@@ -72,8 +72,8 @@ bool selectsPlatformAndArchAssets()
     // Verify macOS fallback order: .tar before .zip, and darwin does not match Windows.
     ReleaseInfo fallbackRelease;
     fallbackRelease.assets = {
-        makeAsset(QStringLiteral("EZ4Connect-darwin-x64.zip")),
-        makeAsset(QStringLiteral("EZ4Connect-darwin-x64.tar"))
+        makeAsset(QStringLiteral("xTrust-darwin-x64.zip")),
+        makeAsset(QStringLiteral("xTrust-darwin-x64.tar"))
     };
     const auto macTar = AppUpdater::selectReleaseAsset(
         fallbackRelease, AppUpdater::Platform::MacOS, AppUpdater::Arch::X64
@@ -81,7 +81,7 @@ bool selectsPlatformAndArchAssets()
     const auto winMustNotMatchDarwin = AppUpdater::selectReleaseAsset(
         fallbackRelease, AppUpdater::Platform::Windows, AppUpdater::Arch::X64
     );
-    if (!macTar.has_value() || macTar->name != QStringLiteral("EZ4Connect-darwin-x64.tar")
+    if (!macTar.has_value() || macTar->name != QStringLiteral("xTrust-darwin-x64.tar")
         || winMustNotMatchDarwin.has_value())
     {
         qCritical() << "selectsPlatformAndArchAssets fallback/darwin-win assertions failed";
@@ -102,14 +102,14 @@ bool parsesAndVerifiesSha256()
 {
     const QByteArray sumsContent =
         "# comment line\r\n"
-        "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789  ./dist/EZ4Connect-v2.0.0-macos-arm64.dmg\r\n"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *EZ4Connect-v2.0.0-windows-x64.zip\n"
+        "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789  ./dist/xTrust-v2.0.0-macos-arm64.dmg\r\n"
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *xTrust-v2.0.0-windows-x64.zip\n"
         "not-a-valid-line\n";
 
     const QMap<QString, QString> parsed = AppUpdater::parseSha256Sums(sumsContent);
-    if (parsed.value(QStringLiteral("EZ4Connect-v2.0.0-macos-arm64.dmg"))
+    if (parsed.value(QStringLiteral("xTrust-v2.0.0-macos-arm64.dmg"))
             != QStringLiteral("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789")
-        || parsed.value(QStringLiteral("EZ4Connect-v2.0.0-windows-x64.zip"))
+        || parsed.value(QStringLiteral("xTrust-v2.0.0-windows-x64.zip"))
             != QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
     {
         qCritical() << "parseSha256Sums failed";
@@ -125,7 +125,7 @@ bool parsesAndVerifiesSha256()
 
     const QString filePath = tempDir.filePath(QStringLiteral("payload.bin"));
     QByteArray payload(150000, 'A');
-    payload.replace(70000, 10, "EZ4Connect");
+    payload.replace(70000, 6, "xTrust");
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly) || file.write(payload) != payload.size())
     {
@@ -169,9 +169,9 @@ bool parsesAndVerifiesSha256()
 
 bool verifiesInstallScriptSafetyAndQuoting()
 {
-    const QString trickyPath = QStringLiteral("/tmp/O'Brien $(touch pwn)/EZ4Connect's.dmg");
+    const QString trickyPath = QStringLiteral("/tmp/O'Brien $(touch pwn)/xTrust's.dmg");
     const QString quotedShell = AppUpdater::shellQuote(trickyPath);
-    if (quotedShell != QStringLiteral("'/tmp/O'\"'\"'Brien $(touch pwn)/EZ4Connect'\"'\"'s.dmg'"))
+    if (quotedShell != QStringLiteral("'/tmp/O'\"'\"'Brien $(touch pwn)/xTrust'\"'\"'s.dmg'"))
     {
         qCritical() << "shellQuote mismatch:" << quotedShell;
         return false;
@@ -184,11 +184,11 @@ bool verifiesInstallScriptSafetyAndQuoting()
         return false;
     }
 
-    if (AppUpdater::macAppBundlePathFromAppDir(QStringLiteral("/Applications/EZ4Connect.app/Contents/MacOS"))
-            != QStringLiteral("/Applications/EZ4Connect.app")
+    if (AppUpdater::macAppBundlePathFromAppDir(QStringLiteral("/Applications/xTrust.app/Contents/MacOS"))
+            != QStringLiteral("/Applications/xTrust.app")
         || !AppUpdater::macAppBundlePathFromAppDir(QStringLiteral("/Users/dev/build")).isEmpty()
-        || !AppUpdater::isMacAppTranslocated(QStringLiteral("/private/var/folders/xx/T/AppTranslocation/1234/d/EZ4Connect.app"))
-        || AppUpdater::isMacAppTranslocated(QStringLiteral("/Applications/EZ4Connect.app")))
+        || !AppUpdater::isMacAppTranslocated(QStringLiteral("/private/var/folders/xx/T/AppTranslocation/1234/d/xTrust.app"))
+        || AppUpdater::isMacAppTranslocated(QStringLiteral("/Applications/xTrust.app")))
     {
         qCritical() << "macOS bundle path or translocation check failed";
         return false;
@@ -197,7 +197,7 @@ bool verifiesInstallScriptSafetyAndQuoting()
     const QString macDmgScript = AppUpdater::buildMacInstallScript(
         4242,
         QStringLiteral("/tmp/O'Brien/update.dmg"),
-        QStringLiteral("/Applications/EZ4 Connect.app"),
+        QStringLiteral("/Applications/xTrust App.app"),
         QStringLiteral("/tmp/staging dir")
     );
     if (!macDmgScript.contains(QStringLiteral("PID=4242"))
@@ -216,7 +216,7 @@ bool verifiesInstallScriptSafetyAndQuoting()
     const QString macTarScript = AppUpdater::buildMacInstallScript(
         4242,
         QStringLiteral("/tmp/update.tar"),
-        QStringLiteral("/Applications/EZ4Connect.app"),
+        QStringLiteral("/Applications/xTrust.app"),
         QStringLiteral("/tmp/staging")
     );
     if (!macTarScript.contains(QStringLiteral("tar -xf \"$PKG\" -C \"$EXTRACT_DIR\"")))
@@ -228,7 +228,7 @@ bool verifiesInstallScriptSafetyAndQuoting()
     const QString macZipScript = AppUpdater::buildMacInstallScript(
         4242,
         QStringLiteral("/tmp/update.zip"),
-        QStringLiteral("/Applications/EZ4Connect.app"),
+        QStringLiteral("/Applications/xTrust.app"),
         QStringLiteral("/tmp/staging")
     );
     if (!macZipScript.contains(QStringLiteral("ditto -xk \"$PKG\" \"$EXTRACT_DIR\"")))
@@ -240,8 +240,8 @@ bool verifiesInstallScriptSafetyAndQuoting()
     const QString winScript = AppUpdater::buildWindowsInstallScript(
         5150,
         QStringLiteral("C:\\Temp\\O'Brien\\update.zip"),
-        QStringLiteral("C:\\Users\\Test\\EZ4Connect"),
-        QStringLiteral("EZ4Connect.exe"),
+        QStringLiteral("C:\\Users\\Test\\xTrust"),
+        QStringLiteral("xTrust.exe"),
         QStringLiteral("C:\\Temp\\staging")
     );
     if (!winScript.contains(QStringLiteral("$targetPid = 5150"))
@@ -258,7 +258,7 @@ bool verifiesInstallScriptSafetyAndQuoting()
     const QString linuxScript = AppUpdater::buildLinuxInstallScript(
         6160,
         QStringLiteral("/tmp/O'Brien/new.AppImage"),
-        QStringLiteral("/home/user/Apps/EZ4Connect.AppImage"),
+        QStringLiteral("/home/user/Apps/xTrust.AppImage"),
         QStringLiteral("/tmp/staging")
     );
     if (!linuxScript.contains(QStringLiteral("PID=6160"))
@@ -285,7 +285,7 @@ bool verifiesInstallScriptSafetyAndQuoting()
 
 bool downloadsAndVerifiesFromLocalHttpServer()
 {
-    const QByteArray packageBytes("EZ4Connect-installer-binary-content-1234567890");
+    const QByteArray packageBytes("xTrust-installer-binary-content-1234567890");
     const QString validSha = QString::fromLatin1(
         QCryptographicHash::hash(packageBytes, QCryptographicHash::Sha256).toHex()
     );
@@ -300,17 +300,17 @@ bool downloadsAndVerifiesFromLocalHttpServer()
     QString assetName;
     if (platform == AppUpdater::Platform::MacOS)
     {
-        assetName = QStringLiteral("EZ4Connect-v9.9.9-macos-%1.dmg")
+        assetName = QStringLiteral("xTrust-v9.9.9-macos-%1.dmg")
             .arg(arch == AppUpdater::Arch::Arm64 ? QStringLiteral("arm64") : QStringLiteral("x64"));
     }
     else if (platform == AppUpdater::Platform::Windows)
     {
-        assetName = QStringLiteral("EZ4Connect-v9.9.9-windows-%1.zip")
+        assetName = QStringLiteral("xTrust-v9.9.9-windows-%1.zip")
             .arg(arch == AppUpdater::Arch::Arm64 ? QStringLiteral("arm64") : QStringLiteral("x64"));
     }
     else
     {
-        assetName = QStringLiteral("EZ4Connect-v9.9.9-linux-%1.AppImage")
+        assetName = QStringLiteral("xTrust-v9.9.9-linux-%1.AppImage")
             .arg(arch == AppUpdater::Arch::Arm64 ? QStringLiteral("arm64") : QStringLiteral("x64"));
     }
 

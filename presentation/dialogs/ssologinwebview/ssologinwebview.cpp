@@ -138,7 +138,7 @@ void SsoLoginWebView::setupProfilePage(const QString &profileId)
         + "/webengine/" + key;
     QDir().mkpath(basePath);
 
-    webEngineProfile = new QWebEngineProfile(QStringLiteral("ez4connect_") + key);
+    webEngineProfile = new QWebEngineProfile(QStringLiteral("xtrust_") + key);
     webEngineProfile->setPersistentStoragePath(basePath + "/storage");
     webEngineProfile->setCachePath(basePath + "/cache");
     webEngineProfile->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);

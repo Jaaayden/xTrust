@@ -71,7 +71,7 @@ QString ApplicationPaths::logDirectory()
 
 QString ApplicationPaths::logFile()
 {
-    return QDir(logDirectory()).filePath("ez4connect.log");
+    return QDir(logDirectory()).filePath("xtrust.log");
 }
 
 ApplicationPaths::DebugArtifactPaths ApplicationPaths::createDebugArtifactFiles(

@@ -18,16 +18,21 @@ void PresentationHelpers::retainSizeWhenHidden(QWidget *widget)
 void PresentationHelpers::showAboutDialog(QWidget *parent)
 {
     QMessageBox messageBox(parent);
-    messageBox.setWindowTitle("关于");
+    messageBox.setWindowTitle("关于 xTrust");
     messageBox.setTextFormat(Qt::RichText);
     const QString repository = ApplicationConstants::RepositoryName;
     messageBox.setText(
         QApplication::applicationDisplayName() + " " + QApplication::applicationVersion() +
-        "<br>改进的 ZJU-Connect 图形界面" +
-        "<br>作者：<a href='https://github.com/chenx-dust'>Chenx Dust</a>" +
+        "<br>基于 EZ4Connect 与 ZJU-Connect 的图形界面客户端" +
+        "<br>维护者：<a href='https://github.com/Jaaayden'>Jaaayden</a>" +
         "<br>项目主页：<a href='https://github.com/" + repository +
         "'>https://github.com/" + repository + "</a>" +
         "<br><br>致谢：" +
+        "<br><br>EZ4Connect" +
+        "<br>改进的 ZJU-Connect 图形界面" +
+        "<br>作者：<a href='https://github.com/chenx-dust'>Chenx Dust</a>" +
+        "<br>项目主页：<a href='https://github.com/chenx-dust/EZ4Connect'>"
+        "https://github.com/chenx-dust/EZ4Connect</a>" +
         "<br><br>ZJU-Connect-for-Windows" +
         "<br>基于 Qt 编写的 ZJU 网络客户端" +
         "<br>作者：<a href='https://myth.cx'>Myth</a>" +

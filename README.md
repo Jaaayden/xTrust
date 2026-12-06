@@ -1,11 +1,11 @@
-# EZ4Connect
+# xTrust
 
-*前身为 HITsz Connect for Windows*
+*基于 EZ4Connect 与 ZJU-Connect 的跨平台校园 VPN 客户端*
 
-![Action](https://github.com/chenx-dust/EZ4Connect/actions/workflows/build.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/chenx-dust/EZ4Connect)
-![Downloads](https://img.shields.io/github/downloads/chenx-dust/EZ4Connect/total)
-![License](https://img.shields.io/github/license/chenx-dust/EZ4Connect)
+![Action](https://github.com/Jaaayden/xTrust/actions/workflows/build.yml/badge.svg)
+![Release](https://img.shields.io/github/v/release/Jaaayden/xTrust)
+![Downloads](https://img.shields.io/github/downloads/Jaaayden/xTrust/total)
+![License](https://img.shields.io/github/license/Jaaayden/xTrust)
 
 改进的 ZJU-Connect 图形界面
 
@@ -19,16 +19,16 @@
 
 ## 使用方式
 
-在本项目的 [Releases](https://github.com/chenx-dust/EZ4Connect/releases) 页面下载最新版本：
+在本项目的 [Releases](https://github.com/Jaaayden/xTrust/releases) 页面下载最新版本：
 
-- **Windows 用户**：下载 `EZ4Connect-vX.X.X-windows-ARCH.zip` ，解压至同一目录下，双击运行 `EZ4Connect.exe` ；
+- **Windows 用户**：下载 `xTrust-vX.X.X-windows-ARCH.zip` ，解压至同一目录下，双击运行 `xTrust.exe` ；
   - 如果遇到缺少 DLL 等问题，请先下载安装 Microsoft Visual C++ 可再发行程序包版本（[x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) | [arm64](https://aka.ms/vs/17/release/vc_redist.arm64.exe)），再运行程序；
-- **macOS 用户**：下载 `EZ4Connect-vX.X.X-macOS-ARCH.dmg` ，将 EZ4Connect 移动到应用程序目录中；
+- **macOS 用户**：下载 `xTrust-vX.X.X-macOS-ARCH.dmg` ，将 xTrust 移动到应用程序目录中；
   - ~~如果遇到“Apple 无法检查 App 是否包含恶意软件”等报错，请参考 [Apple 支持](https://support.apple.com/zh-cn/guide/mac-help/mchleab3a043/mac) 进行操作。~~本软件已通过 Apple 官方公证，可直接运行；
-- **Linux 用户**：下载 `EZ4Connect-vX.X.X-linux-ARCH.AppImage` ，赋予执行权限，运行即可；
+- **Linux 用户**：下载 `xTrust-vX.X.X-linux-ARCH.AppImage` ，赋予执行权限，运行即可；
   - AppImage x64 仅支持系统 `glibc >= 2.31` 的发行版，Ubuntu 22.04 及以上版本可以正常运行（受限于 GitHub Actions Runner）；
   - AppImage arm64 仅支持系统 `glibc >= 2.38` 的发行版，Ubuntu 24.04 及以上版本可以正常运行（受限于 Qt 官方：[参考](https://doc.qt.io/qt-6/supported-platforms.html)）；
-  - Arch Linux 用户推荐使用 [AUR](https://aur.archlinux.org/packages/ez4connect) 安装；
+  - Arch Linux 用户推荐使用 [AUR](https://aur.archlinux.org/packages/xtrust) 安装；
   - 如果遇到因依赖问题无法运行的情况，请自行编译运行。
 
 1. 跟随配置向导进行服务器与账户设置，或在“设置”中手动配置；
@@ -58,6 +58,7 @@
 
 ## 致谢
 
+- [chenx-dust/EZ4Connect](https://github.com/chenx-dust/EZ4Connect)
 - [Mythologyli/ZJU-Connect-for-Windows](https://github.com/Mythologyli/ZJU-Connect-for-Windows)
 - [Mythologyli/zju-connect](https://github.com/Mythologyli/zju-connect)
 

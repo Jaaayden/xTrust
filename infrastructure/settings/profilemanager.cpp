@@ -20,9 +20,19 @@ bool createEmptyFile(const QString &path)
     QFile file(path);
     return file.open(QIODevice::WriteOnly | QIODevice::NewOnly);
 }
+
+bool copyIfPresent(const QString &sourcePath, const QString &targetPath)
+{
+    const QFileInfo sourceInfo(sourcePath);
+    if (!sourceInfo.exists() || !sourceInfo.isFile() || QFileInfo::exists(targetPath))
+    {
+        return false;
+    }
+    return QFile::copy(sourcePath, targetPath);
+}
 }
 
-ProfileManager::ProfileManager(const QString &storageRoot)
+ProfileManager::ProfileManager(const QString &storageRoot, const QString &legacyAppRoot)
 {
     configRootPath = storageRoot.isEmpty()
         ? QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
@@ -32,6 +42,18 @@ ProfileManager::ProfileManager(const QString &storageRoot)
     legacyDefaultProfilePath = QDir(configRootPath).filePath("config.ini");
 
     ensureStorage();
+
+    QString effectiveLegacyRoot = legacyAppRoot;
+    if (storageRoot.isEmpty() && effectiveLegacyRoot.isEmpty())
+    {
+        const QString cleanRoot = QDir::cleanPath(configRootPath);
+        effectiveLegacyRoot = QFileInfo(cleanRoot).dir().filePath(QStringLiteral("EZ4Connect"));
+    }
+    if (!effectiveLegacyRoot.isEmpty())
+    {
+        migrateLegacyAppConfig(effectiveLegacyRoot);
+    }
+
     migrateLegacyDefaultProfile();
 }
 
@@ -190,6 +212,61 @@ void ProfileManager::setSilentStartEnabled(bool enabled) const
     QSettings state(statePath, QSettings::IniFormat);
     state.setValue("Global/SilentStart", enabled);
     state.sync();
+}
+
+void ProfileManager::migrateLegacyAppConfig(const QString &legacyRootPath) const
+{
+    if (legacyRootPath.isEmpty())
+    {
+        return;
+    }
+
+    const QFileInfo legacyInfo(legacyRootPath);
+    if (!legacyInfo.exists() || !legacyInfo.isDir())
+    {
+        return;
+    }
+
+    const QString currentCanonical = QDir(configRootPath).canonicalPath();
+    const QString legacyCanonical = QDir(legacyRootPath).canonicalPath();
+    if (!currentCanonical.isEmpty() && currentCanonical == legacyCanonical)
+    {
+        return;
+    }
+
+    const bool hasExistingProfiles = !QDir(profilesPath)
+        .entryInfoList(QStringList() << QStringLiteral("*.ini"), QDir::Files)
+        .isEmpty();
+    if (hasExistingProfiles
+        || QFileInfo::exists(statePath)
+        || QFileInfo::exists(legacyDefaultProfilePath))
+    {
+        return;
+    }
+
+    ensureStorage();
+
+    const QDir legacyRootDir(legacyRootPath);
+    const QDir legacyProfilesDir(legacyRootDir.filePath(QStringLiteral("profiles")));
+    if (legacyProfilesDir.exists())
+    {
+        const QFileInfoList entries = legacyProfilesDir.entryInfoList(
+            QStringList() << QStringLiteral("*.ini"),
+            QDir::Files,
+            QDir::Name
+        );
+        for (const QFileInfo &entry : entries)
+        {
+            const QString targetFile = QDir(profilesPath).filePath(entry.fileName());
+            if (!QFileInfo::exists(targetFile))
+            {
+                QFile::copy(entry.absoluteFilePath(), targetFile);
+            }
+        }
+    }
+
+    copyIfPresent(legacyRootDir.filePath(QStringLiteral("state.ini")), statePath);
+    copyIfPresent(legacyRootDir.filePath(QStringLiteral("config.ini")), legacyDefaultProfilePath);
 }
 
 QString ProfileManager::ensureUniqueProfileId(const QString &baseId) const

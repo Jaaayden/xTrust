@@ -24,8 +24,8 @@ on:
 
 env:
   QT_VERSION: '6.10.3'
-  TARGET_NAME: 'EZ4Connect'
-  DISPLAY_NAME: 'EZ4Connect'
+  TARGET_NAME: 'xTrust'
+  DISPLAY_NAME: 'xTrust'
 
 jobs:
   unit-tests:
@@ -471,7 +471,7 @@ jobs:
       - build-linux-arm64
     env:
       ARCHIVE_PREFIX: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}
-      AUR_PACKAGE_NAME: ez4connect
+      AUR_PACKAGE_NAME: xtrust
     steps:
       - uses: actions/checkout@v4
 
@@ -532,7 +532,7 @@ jobs:
           fi
           sed -i 's/${pkgver}/${_releasever}/g' PKGBUILD
 
-          SOURCE_URL="https://github.com/chenx-dust/EZ4Connect/archive/refs/tags/v${VERSION}.tar.gz"
+          SOURCE_URL="https://github.com/Jaaayden/xTrust/archive/refs/tags/v${VERSION}.tar.gz"
           SOURCE_SHA256="$(curl -L "$SOURCE_URL" | sha256sum | awk '{print $1}')"
 
           sed -i "s/^pkgver=.*/pkgver=${PKG_VERSION}/" PKGBUILD
