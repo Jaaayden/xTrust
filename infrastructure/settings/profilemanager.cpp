@@ -29,9 +29,10 @@ ProfileManager::ProfileManager(const QString &storageRoot)
         : storageRoot;
     profilesPath = QDir(configRootPath).filePath("profiles");
     statePath = QDir(configRootPath).filePath("state.ini");
-    defaultProfilePath = QDir(configRootPath).filePath("config.ini");
+    legacyDefaultProfilePath = QDir(configRootPath).filePath("config.ini");
 
     ensureStorage();
+    migrateLegacyDefaultProfile();
 }
 
 QStringList ProfileManager::listProfiles() const
@@ -54,13 +55,15 @@ QString ProfileManager::activeProfile() const
     QSettings state(statePath, QSettings::IniFormat);
     QString profileId = normalizeProfileId(state.value("Profile/Active").toString());
 
-    if (!QFileInfo::exists(profilePath(profileId)))
+    if (!profileId.isEmpty() && QFileInfo::exists(profilePath(profileId)))
     {
-        profileId = "";
-        if (!QFileInfo::exists(profilePath(profileId)))
-        {
-            createEmptyFile(profilePath(profileId));
-        }
+        return profileId;
+    }
+
+    const QStringList existingProfiles = listProfiles();
+    profileId = existingProfiles.isEmpty() ? QString() : existingProfiles.first();
+    if (state.value("Profile/Active").toString() != profileId)
+    {
         state.setValue("Profile/Active", profileId);
         state.sync();
     }
@@ -70,7 +73,7 @@ QString ProfileManager::activeProfile() const
 bool ProfileManager::setActiveProfile(const QString &profileId) const
 {
     const QString normalizedId = normalizeProfileId(profileId);
-    if (!QFileInfo::exists(profilePath(normalizedId)))
+    if (!normalizedId.isEmpty() && !QFileInfo::exists(profilePath(normalizedId)))
     {
         return false;
     }
@@ -83,10 +86,10 @@ bool ProfileManager::setActiveProfile(const QString &profileId) const
 
 QString ProfileManager::profilePath(const QString &profileId) const
 {
-    QString normalizedId = normalizeProfileId(profileId);
+    const QString normalizedId = normalizeProfileId(profileId);
     if (normalizedId.isEmpty())
     {
-        return defaultProfilePath;
+        return QString();
     }
     return QDir(profilesPath).filePath(normalizedId + ".ini");
 }
@@ -222,5 +225,36 @@ void ProfileManager::ensureStorage() const
     if (!profilesDir.exists())
     {
         profilesDir.mkpath(".");
+    }
+}
+
+void ProfileManager::migrateLegacyDefaultProfile() const
+{
+    if (!QFileInfo::exists(legacyDefaultProfilePath))
+    {
+        return;
+    }
+
+    const QString migratedId = ensureUniqueProfileId(QStringLiteral("default"));
+    const QString targetPath = profilePath(migratedId);
+    bool moved = QFile::rename(legacyDefaultProfilePath, targetPath);
+    if (!moved)
+    {
+        if (QFile::copy(legacyDefaultProfilePath, targetPath))
+        {
+            QFile::remove(legacyDefaultProfilePath);
+            moved = true;
+        }
+    }
+
+    if (moved)
+    {
+        QSettings state(statePath, QSettings::IniFormat);
+        if (!state.contains("Profile/Active")
+            || normalizeProfileId(state.value("Profile/Active").toString()).isEmpty())
+        {
+            state.setValue("Profile/Active", migratedId);
+            state.sync();
+        }
     }
 }

@@ -73,6 +73,7 @@ private:
     void refreshAllProfileCards();
     void refreshProfileCard(const QString &profileId);
     void refreshActiveSummary();
+    void refreshSelectionDependentActions();
 
     void showNotification(
         const QString &title,
@@ -126,6 +127,7 @@ private:
 
     QString selectedProfileId;
     QMap<QString, ProfileCardWidget *> profileCards;
+    QWidget *emptyStateWidget = nullptr;
     QList<LogRecord> logEntries;
     bool quittingInProgress = false;
 

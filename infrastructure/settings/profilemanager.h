@@ -42,11 +42,13 @@ private:
     QString configRootPath;
     QString profilesPath;
     QString statePath;
-    QString defaultProfilePath;
+    QString legacyDefaultProfilePath;
 
     QString ensureUniqueProfileId(const QString &baseId) const;
 
     void ensureStorage() const;
+
+    void migrateLegacyDefaultProfile() const;
 };
 
 #endif //PROFILEMANAGER_H

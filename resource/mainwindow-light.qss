@@ -36,9 +36,7 @@ QMenu::item:selected {
 #logSubtitleLabel,
 #logHintLabel,
 #supportLabel,
-#activeSummaryLabel,
-#surgeHintLabel,
-#qqGroupLabel {
+#activeSummaryLabel {
     color: #60727d;
 }
 
@@ -72,6 +70,34 @@ QMenu::item:selected {
 #profileCard[selected="true"] {
     background: #edf6fb;
     border-color: #167aa8;
+}
+
+#emptyProfileState {
+    background: #f8fbfd;
+    border-color: #c9d8e2;
+}
+
+#emptyProfileTitleLabel {
+    color: #202a31;
+}
+
+#emptyProfileDescLabel {
+    color: #5f717c;
+}
+
+QPushButton#emptyProfileCreateButton {
+    background: #167aa8;
+    border-color: #167aa8;
+    color: #ffffff;
+}
+
+QPushButton#emptyProfileCreateButton:hover {
+    background: #126b94;
+    border-color: #126b94;
+}
+
+QPushButton#emptyProfileCreateButton:pressed {
+    background: #0f5a7d;
 }
 
 #profileCardDetailLabel,

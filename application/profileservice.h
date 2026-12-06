@@ -39,7 +39,7 @@ public:
     bool renameProfile(const QString &oldId, const QString &newProfileId);
     bool renameCurrent(const QString &newProfileId);
     bool removeProfile(const QString &profileId);
-    bool removeCurrentAndSwitchToDefault();
+    bool removeCurrent();
 
     QString normalizeProfileId(const QString &name) const;
     bool silentStartEnabled() const;

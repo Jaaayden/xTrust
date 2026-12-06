@@ -127,7 +127,7 @@
       <item>
        <widget class="QPushButton" name="newProfilePushButton">
         <property name="toolTip">
-         <string>基于当前选中配置新建配置（自动分配错开端口）</string>
+         <string>新建 VPN 配置（多配置时自动分配错开端口）</string>
         </property>
         <property name="text">
          <string>新建配置</string>
@@ -296,23 +296,6 @@
              </item>
             </layout>
            </widget>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="surgeHintLabel">
-           <property name="text">
-            <string>多连接配合 Surge 分流时，建议关闭 TUN 与系统代理</string>
-           </property>
-           <property name="wordWrap">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="qqGroupLabel">
-           <property name="text">
-            <string>如遇问题加 QQ 群反馈：1037726410</string>
-           </property>
           </widget>
          </item>
         </layout>

@@ -233,6 +233,7 @@ if(BUILD_TESTING)
     add_executable(profileservice_test
         tests/profileservice_test.cpp
         application/profileservice.cpp
+        application/defaultsettings.cpp
         core/connectionconflict.cpp
     )
     target_include_directories(profileservice_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

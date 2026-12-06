@@ -35,9 +35,7 @@ QMenu::item {
 #applicationSubtitleLabel,
 #logSubtitleLabel,
 #logHintLabel,
-#supportLabel,
-#surgeHintLabel,
-#qqGroupLabel {
+#supportLabel {
     font-size: 12px;
 }
 
@@ -79,6 +77,31 @@ QMenu::item {
     border-width: 1px;
     border-style: solid;
     border-radius: 7px;
+}
+
+#emptyProfileState {
+    border-width: 1px;
+    border-style: dashed;
+    border-radius: 7px;
+}
+
+#emptyProfileTitleLabel {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#emptyProfileDescLabel {
+    font-size: 12px;
+}
+
+QPushButton#emptyProfileCreateButton {
+    min-height: 32px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 16px;
 }
 
 #profileCardStatusDot {

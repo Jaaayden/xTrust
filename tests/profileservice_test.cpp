@@ -16,11 +16,18 @@ namespace
 class FakeProfileBackend : public ProfileBackend
 {
 public:
-    explicit FakeProfileBackend(const QString &rootPath)
+    explicit FakeProfileBackend(const QString &rootPath, bool seedDefaultProfile = true)
         : rootPath(rootPath)
     {
-        QSettings defaultSettings(profilePath(""), QSettings::IniFormat);
-        defaultSettings.sync();
+        if (seedDefaultProfile)
+        {
+            QFile file(profilePath("default"));
+            if (file.open(QIODevice::WriteOnly))
+            {
+                file.close();
+            }
+            activeId = QStringLiteral("default");
+        }
     }
 
     QStringList listProfiles() const override
@@ -32,10 +39,7 @@ public:
                  QDir::Name
              ))
         {
-            if (file.baseName() != "default")
-            {
-                result << file.baseName();
-            }
+            result << file.baseName();
         }
         return result;
     }
@@ -57,9 +61,11 @@ public:
 
     QString profilePath(const QString &profileId) const override
     {
-        return QDir(rootPath).filePath(
-            (profileId.isEmpty() ? QStringLiteral("default") : profileId) + ".ini"
-        );
+        if (profileId.isEmpty())
+        {
+            return QString();
+        }
+        return QDir(rootPath).filePath(profileId + ".ini");
     }
 
     QString createProfile(
@@ -68,7 +74,19 @@ public:
     ) const override
     {
         const QString id = normalizeProfileId(requestedName);
-        return !id.isEmpty() && QFile::copy(sourcePath, profilePath(id)) ? id : QString();
+        if (id.isEmpty())
+        {
+            return QString();
+        }
+
+        const QString targetPath = profilePath(id);
+        if (!sourcePath.isEmpty() && QFileInfo::exists(sourcePath))
+        {
+            return QFile::copy(sourcePath, targetPath) ? id : QString();
+        }
+
+        QFile file(targetPath);
+        return file.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? id : QString();
     }
 
     bool renameProfile(
@@ -119,7 +137,7 @@ bool managesCurrentProfileAsOneUnit()
 
     fake->allowActiveProfileChange = false;
     if (!service.createAndSwitch("blocked").isEmpty()
-        || service.currentProfileId() != ""
+        || service.currentProfileId() != "default"
         || QFileInfo::exists(fake->profilePath("blocked")))
     {
         qCritical() << "failed activation left a created profile behind";
@@ -167,19 +185,19 @@ bool managesCurrentProfileAsOneUnit()
 
     QSettings *renamedSettings = service.settings();
     fake->allowActiveProfileChange = false;
-    if (service.removeCurrentAndSwitchToDefault()
+    if (service.removeCurrent()
         || service.currentProfileId() != "renamed"
         || service.settings() != renamedSettings
         || !QFileInfo::exists(fake->profilePath("renamed"))
         || fake->activeId != "renamed")
     {
-        qCritical() << "failed default activation changed the current profile";
+        qCritical() << "failed fallback activation changed the current profile";
         return false;
     }
     fake->allowActiveProfileChange = true;
 
     fake->allowProfileRemoval = false;
-    if (service.removeCurrentAndSwitchToDefault()
+    if (service.removeCurrent()
         || service.currentProfileId() != "renamed"
         || service.settings() != renamedSettings
         || !QFileInfo::exists(fake->profilePath("renamed"))
@@ -192,10 +210,21 @@ bool managesCurrentProfileAsOneUnit()
     fake->allowProfileRemoval = true;
     service.migrateAutoStartSetting(true);
     if (!fake->migratedAutoStart
-        || !service.removeCurrentAndSwitchToDefault()
-        || !service.currentProfileId().isEmpty())
+        || !service.removeCurrent()
+        || service.currentProfileId() != "default")
     {
-        qCritical() << "profile removal or global setting migration failed";
+        qCritical() << "profile removal or fallback to remaining profile failed";
+        return false;
+    }
+
+    if (!service.renameProfile("default", "primary")
+        || service.currentProfileId() != "primary"
+        || !service.removeCurrent()
+        || !service.currentProfileId().isEmpty()
+        || service.settings() != nullptr
+        || !service.allProfileIds().isEmpty())
+    {
+        qCritical() << "default profile rename or deleting last profile failed";
         return false;
     }
     return true;
@@ -223,12 +252,12 @@ bool acceptsCustomAsARegularProfileId()
         qCritical() << "custom profile rename failed";
         return false;
     }
-    if (!service.removeCurrentAndSwitchToDefault())
+    if (!service.removeCurrent())
     {
         qCritical() << "renamed custom profile removal failed";
         return false;
     }
-    return fake->activeId.isEmpty();
+    return fake->activeId == "default";
 }
 
 bool switchesAwayFromAnOverrideNamedCustom()
@@ -263,18 +292,33 @@ bool switchesAwayFromAnOverrideNamedCustom()
 bool createsMultiProfilesWithIncrementedPorts()
 {
     QTemporaryDir directory;
-    auto backend = std::make_unique<FakeProfileBackend>(directory.path());
+    auto backend = std::make_unique<FakeProfileBackend>(directory.path(), false);
     ProfileService service(std::move(backend));
 
-    QSettings *defaultSettings = service.settingsFor("");
-    defaultSettings->setValue("ZJUConnect/SOCKS5Port", 11080);
-    defaultSettings->setValue("ZJUConnect/HTTPPort", 11081);
-    defaultSettings->setValue("Common/ConnectAfterStart", true);
-    defaultSettings->setValue("Common/AutoSetProxy", true);
-    defaultSettings->sync();
+    if (!service.allProfileIds().isEmpty()
+        || !service.currentProfileId().isEmpty()
+        || service.settings() != nullptr)
+    {
+        qCritical() << "empty backend should start with zero profiles";
+        return false;
+    }
 
-    const QString vpn2 = service.createProfileFrom("vpn2", "");
-    if (vpn2 != "vpn2" || service.currentProfileId() != "")
+    const QString vpn1 = service.createProfileFrom("vpn1", "");
+    QSettings *vpn1Settings = service.settingsFor("vpn1");
+    if (vpn1 != "vpn1"
+        || vpn1Settings == nullptr
+        || vpn1Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11080
+        || vpn1Settings->value("ZJUConnect/HTTPPort").toInt() != 11081)
+    {
+        qCritical() << "first profile from empty state did not get default ports 11080/11081";
+        return false;
+    }
+    vpn1Settings->setValue("Common/ConnectAfterStart", true);
+    vpn1Settings->setValue("Common/AutoSetProxy", true);
+    vpn1Settings->sync();
+
+    const QString vpn2 = service.createProfileFrom("vpn2", "vpn1");
+    if (vpn2 != "vpn2" || !service.currentProfileId().isEmpty())
     {
         qCritical() << "createProfileFrom should not force active profile switch";
         return false;
@@ -291,7 +335,7 @@ bool createsMultiProfilesWithIncrementedPorts()
         return false;
     }
 
-    const QString vpn3 = service.createProfileFrom("vpn3", "");
+    const QString vpn3 = service.createProfileFrom("vpn3", "vpn1");
     QSettings *vpn3Settings = service.settingsFor("vpn3");
     if (vpn3 != "vpn3"
         || vpn3Settings == nullptr
@@ -305,7 +349,7 @@ bool createsMultiProfilesWithIncrementedPorts()
     if (!service.renameProfile("vpn3", "vpn3_renamed")
         || service.settingsFor("vpn3_renamed") == nullptr
         || !service.removeProfile("vpn3_renamed")
-        || service.allProfileIds() != QStringList{"", "vpn2"})
+        || service.allProfileIds() != QStringList{"vpn1", "vpn2"})
     {
         qCritical() << "non-active profile rename/remove failed";
         return false;

@@ -6,10 +6,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFrame>
 #include <QGuiApplication>
 #include <QInputDialog>
+#include <QLabel>
 #include <QMargins>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStyle>
 #include <QStyleHints>
 #include <QSysInfo>
@@ -535,49 +538,98 @@ void MainWindow::rebuildProfileCards()
     }
     profileCards.clear();
 
-    const QStringList allIds = profileService->allProfileIds();
-    if (!allIds.contains(selectedProfileId) && !allIds.isEmpty())
+    if (emptyStateWidget != nullptr)
     {
-        selectedProfileId = allIds.first();
+        ui->profileListLayout->removeWidget(emptyStateWidget);
+        emptyStateWidget->deleteLater();
+        emptyStateWidget = nullptr;
     }
 
-    int insertIndex = 0;
-    for (const QString &profileId : allIds)
+    const QStringList allIds = profileService->allProfileIds();
+    if (allIds.isEmpty())
     {
-        auto *card = new ProfileCardWidget(ui->profileScrollContents);
-        connect(card, &ProfileCardWidget::selectedRequested,
-                this, &MainWindow::selectProfile);
-        connect(card, &ProfileCardWidget::toggleConnectionRequested, this,
-                [this](const QString &id)
-                {
-                    connectionUiController->toggleProfile(id);
-                });
-        connect(card, &ProfileCardWidget::openSettingsRequested,
-                this, &MainWindow::openSettingsForProfile);
-        connect(card, &ProfileCardWidget::openGuideRequested,
-                this, &MainWindow::openConfigurationGuideForProfile);
-        connect(card, &ProfileCardWidget::toggleSystemProxyRequested, this,
-                [this](const QString &id)
-                {
-                    connectionUiController->toggleSystemProxy(id);
-                });
-        connect(card, &ProfileCardWidget::trustDeviceRequested, this,
-                [this](const QString &id) { setDeviceTrust(id, true); });
-        connect(card, &ProfileCardWidget::untrustDeviceRequested, this,
-                [this](const QString &id) { setDeviceTrust(id, false); });
-        connect(card, &ProfileCardWidget::clearClientDataRequested,
-                this, &MainWindow::clearClientDataForProfile);
-        connect(card, &ProfileCardWidget::renameRequested,
-                this, &MainWindow::renameProfile);
-        connect(card, &ProfileCardWidget::deleteRequested,
-                this, &MainWindow::deleteProfile);
+        selectedProfileId.clear();
 
-        ui->profileListLayout->insertWidget(insertIndex++, card);
-        profileCards.insert(profileId, card);
+        auto *emptyFrame = new QFrame(ui->profileScrollContents);
+        emptyFrame->setObjectName(QStringLiteral("emptyProfileState"));
+        emptyFrame->setFrameShape(QFrame::StyledPanel);
+
+        auto *emptyLayout = new QVBoxLayout(emptyFrame);
+        emptyLayout->setContentsMargins(20, 28, 20, 28);
+        emptyLayout->setSpacing(10);
+        emptyLayout->setAlignment(Qt::AlignCenter);
+
+        auto *titleLabel = new QLabel(QStringLiteral("暂无 VPN 配置"), emptyFrame);
+        titleLabel->setObjectName(QStringLiteral("emptyProfileTitleLabel"));
+        titleLabel->setAlignment(Qt::AlignCenter);
+
+        auto *descLabel = new QLabel(
+            QStringLiteral("还没有任何 VPN 配置，点击下方按钮新建一个配置即可开始连接。"),
+            emptyFrame
+        );
+        descLabel->setObjectName(QStringLiteral("emptyProfileDescLabel"));
+        descLabel->setAlignment(Qt::AlignCenter);
+        descLabel->setWordWrap(true);
+
+        auto *createButton = new QPushButton(QStringLiteral("新建配置"), emptyFrame);
+        createButton->setObjectName(QStringLiteral("emptyProfileCreateButton"));
+        createButton->setCursor(Qt::PointingHandCursor);
+        connect(createButton, &QPushButton::clicked, this, &MainWindow::createProfile);
+
+        emptyLayout->addWidget(titleLabel);
+        emptyLayout->addWidget(descLabel);
+        emptyLayout->addSpacing(4);
+        emptyLayout->addWidget(createButton, 0, Qt::AlignCenter);
+
+        ui->profileListLayout->insertWidget(0, emptyFrame);
+        emptyStateWidget = emptyFrame;
+    }
+    else
+    {
+        if (!allIds.contains(selectedProfileId))
+        {
+            selectedProfileId = allIds.first();
+        }
+
+        int insertIndex = 0;
+        for (const QString &profileId : allIds)
+        {
+            auto *card = new ProfileCardWidget(ui->profileScrollContents);
+            connect(card, &ProfileCardWidget::selectedRequested,
+                    this, &MainWindow::selectProfile);
+            connect(card, &ProfileCardWidget::toggleConnectionRequested, this,
+                    [this](const QString &id)
+                    {
+                        connectionUiController->toggleProfile(id);
+                    });
+            connect(card, &ProfileCardWidget::openSettingsRequested,
+                    this, &MainWindow::openSettingsForProfile);
+            connect(card, &ProfileCardWidget::openGuideRequested,
+                    this, &MainWindow::openConfigurationGuideForProfile);
+            connect(card, &ProfileCardWidget::toggleSystemProxyRequested, this,
+                    [this](const QString &id)
+                    {
+                        connectionUiController->toggleSystemProxy(id);
+                    });
+            connect(card, &ProfileCardWidget::trustDeviceRequested, this,
+                    [this](const QString &id) { setDeviceTrust(id, true); });
+            connect(card, &ProfileCardWidget::untrustDeviceRequested, this,
+                    [this](const QString &id) { setDeviceTrust(id, false); });
+            connect(card, &ProfileCardWidget::clearClientDataRequested,
+                    this, &MainWindow::clearClientDataForProfile);
+            connect(card, &ProfileCardWidget::renameRequested,
+                    this, &MainWindow::renameProfile);
+            connect(card, &ProfileCardWidget::deleteRequested,
+                    this, &MainWindow::deleteProfile);
+
+            ui->profileListLayout->insertWidget(insertIndex++, card);
+            profileCards.insert(profileId, card);
+        }
     }
 
     refreshAllProfileCards();
     refreshActiveSummary();
+    refreshSelectionDependentActions();
 }
 
 void MainWindow::refreshAllProfileCards()
@@ -653,7 +705,13 @@ void MainWindow::refreshActiveSummary()
     }
 
     const int totalProfiles = profileService->allProfileIds().size();
-    if (activeIds.isEmpty())
+    if (totalProfiles == 0)
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("暂无配置 · 点击「新建配置」开始")
+        );
+    }
+    else if (activeIds.isEmpty())
     {
         ui->activeSummaryLabel->setText(
             QStringLiteral("共 %1 个配置 · 暂无活动连接").arg(totalProfiles)
@@ -676,6 +734,34 @@ void MainWindow::refreshActiveSummary()
     }
 
     ui->disconnectAllPushButton->setEnabled(!activeIds.isEmpty());
+}
+
+void MainWindow::refreshSelectionDependentActions()
+{
+    const bool hasSelected =
+        !selectedProfileId.isEmpty()
+        && profileService->settingsFor(selectedProfileId) != nullptr;
+    const bool selectedActive = hasSelected && connectionManager->isActive(selectedProfileId);
+    const bool selectedIsManaged =
+        hasSelected
+        && !profileService->usesOverrideConfiguration()
+        && !selectedActive;
+
+    ui->settingAction->setEnabled(hasSelected);
+    ui->settingPushButton->setEnabled(hasSelected);
+    ui->configurationGuideAction->setEnabled(hasSelected && !selectedActive);
+    ui->guidePushButton->setEnabled(hasSelected && !selectedActive);
+    ui->clearClientDataAction->setEnabled(hasSelected);
+    ui->trustDeviceAction->setEnabled(hasSelected);
+    ui->untrustDeviceAction->setEnabled(hasSelected);
+    if (renameProfileAction != nullptr)
+    {
+        renameProfileAction->setEnabled(selectedIsManaged);
+    }
+    if (deleteProfileAction != nullptr)
+    {
+        deleteProfileAction->setEnabled(selectedIsManaged);
+    }
 }
 
 void MainWindow::setupTrayIcon()
@@ -720,6 +806,11 @@ void MainWindow::refreshTrayMenu()
     trayMenu->clear();
 
     const QStringList allIds = profileService->allProfileIds();
+    if (allIds.isEmpty())
+    {
+        QAction *emptyAction = trayMenu->addAction(QStringLiteral("暂无 VPN 配置"));
+        emptyAction->setEnabled(false);
+    }
     for (const QString &profileId : allIds)
     {
         const ConnectionState state = connectionManager->state(profileId);
@@ -817,7 +908,13 @@ void MainWindow::refreshProfileMenu()
     auto *selectGroup = new QActionGroup(ui->profileMenu);
     selectGroup->setExclusive(true);
 
-    for (const QString &profileId : profileService->allProfileIds())
+    const QStringList allIds = profileService->allProfileIds();
+    if (allIds.isEmpty())
+    {
+        QAction *emptyAction = ui->profileMenu->addAction(QStringLiteral("暂无配置"));
+        emptyAction->setEnabled(false);
+    }
+    for (const QString &profileId : allIds)
     {
         const ConnectionState state = connectionManager->state(profileId);
         const QString label = QStringLiteral("%1 %2")
@@ -832,23 +929,22 @@ void MainWindow::refreshProfileMenu()
         });
     }
 
-    const bool selectedIsManaged =
-        !selectedProfileId.isEmpty()
-        && !profileService->usesOverrideConfiguration()
-        && !connectionManager->isActive(selectedProfileId);
-    renameProfileAction->setEnabled(selectedIsManaged);
-    deleteProfileAction->setEnabled(selectedIsManaged);
+    refreshSelectionDependentActions();
 }
 
 void MainWindow::selectProfile(const QString &profileId)
 {
-    if (selectedProfileId == profileId)
+    const bool needsBackendSwitch =
+        !profileService->usesOverrideConfiguration()
+        && !profileId.isEmpty()
+        && profileService->currentProfileId() != profileId
+        && profileService->allProfileIds().contains(profileId);
+    if (selectedProfileId == profileId && !needsBackendSwitch)
     {
         return;
     }
 
-    if (!profileService->usesOverrideConfiguration()
-        && profileService->allProfileIds().contains(profileId))
+    if (needsBackendSwitch)
     {
         profileService->switchTo(profileId);
     }
@@ -864,7 +960,7 @@ void MainWindow::createProfile()
     const QString name = QInputDialog::getText(
         this,
         "新建配置",
-        "请输入配置名称：\n（仅支持字母、数字、下划线和连字符，新建后将自动分配错开端口）",
+        "请输入配置名称：\n（仅支持字母、数字、下划线和连字符）",
         QLineEdit::Normal,
         "",
         &ok
@@ -906,6 +1002,12 @@ void MainWindow::createProfile()
 
 void MainWindow::openSettingsForProfile(const QString &profileId)
 {
+    if (profileId.isEmpty())
+    {
+        QMessageBox::information(this, "设置", "请先新建一个 VPN 配置。");
+        return;
+    }
+
     QSettings *profileSettings = profileService->settingsFor(profileId);
     if (profileSettings == nullptr)
     {
@@ -937,6 +1039,12 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
 
 void MainWindow::openConfigurationGuideForProfile(const QString &profileId)
 {
+    if (profileId.isEmpty())
+    {
+        QMessageBox::information(this, "配置引导", "请先新建一个 VPN 配置。");
+        return;
+    }
+
     const QString displayName = profileService->displayName(profileId);
     if (connectionManager->isActive(profileId))
     {
@@ -1040,9 +1148,11 @@ void MainWindow::promptConfigurationGuide(
 
 void MainWindow::renameProfile(const QString &profileId)
 {
-    if (profileId.isEmpty() || profileService->usesOverrideConfiguration())
+    if (profileId.isEmpty()
+        || (profileService->usesOverrideConfiguration()
+            && profileId == profileService->currentProfileId()))
     {
-        QMessageBox::warning(this, "重命名失败", "默认配置或自定义参数配置不可重命名。");
+        QMessageBox::warning(this, "重命名失败", "自定义参数配置不可重命名，或当前未选中有效配置。");
         return;
     }
 
@@ -1106,9 +1216,11 @@ void MainWindow::renameProfile(const QString &profileId)
 
 void MainWindow::deleteProfile(const QString &profileId)
 {
-    if (profileId.isEmpty())
+    if (profileId.isEmpty()
+        || (profileService->usesOverrideConfiguration()
+            && profileId == profileService->currentProfileId()))
     {
-        QMessageBox::warning(this, "删除失败", "默认配置不可删除。");
+        QMessageBox::warning(this, "删除失败", "自定义参数配置不可删除，或当前未选中有效配置。");
         return;
     }
 
@@ -1158,6 +1270,11 @@ void MainWindow::deleteProfile(const QString &profileId)
 
 void MainWindow::setDeviceTrust(const QString &profileId, bool trusted)
 {
+    if (profileId.isEmpty())
+    {
+        return;
+    }
+
     QSettings *profileSettings = profileService->settingsFor(profileId);
     if (profileSettings == nullptr)
     {
@@ -1197,6 +1314,11 @@ void MainWindow::setDeviceTrust(const QString &profileId, bool trusted)
 
 void MainWindow::clearClientDataForProfile(const QString &profileId)
 {
+    if (profileId.isEmpty())
+    {
+        return;
+    }
+
     const QString displayName = profileService->displayName(profileId);
     QMessageBox messageBox(this);
     messageBox.setWindowTitle("清理登录缓存");

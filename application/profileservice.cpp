@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include "application/defaultsettings.h"
 #include "application/profilebackend.h"
 #include "core/connectionconflict.h"
 
@@ -22,7 +23,7 @@ ProfileService::ProfileService(
     if (!overrideConfiguration)
     {
         currentId = profileBackend->activeProfile();
-        currentSettings = settingsFor(currentId);
+        currentSettings = currentId.isEmpty() ? nullptr : settingsFor(currentId);
     }
     else
     {
@@ -65,6 +66,11 @@ QSettings *ProfileService::settingsFor(const QString &profileId)
         return overrideSettings;
     }
 
+    if (profileId.isEmpty())
+    {
+        return nullptr;
+    }
+
     auto cached = settingsCache.find(profileId);
     if (cached != settingsCache.end())
     {
@@ -72,7 +78,7 @@ QSettings *ProfileService::settingsFor(const QString &profileId)
     }
 
     const QString path = profileBackend->profilePath(profileId);
-    if (!profileId.isEmpty() && !QFileInfo::exists(path))
+    if (path.isEmpty() || !QFileInfo::exists(path))
     {
         return nullptr;
     }
@@ -99,9 +105,7 @@ QStringList ProfileService::allProfileIds() const
         return {currentId};
     }
 
-    QStringList ids{QString()};
-    ids.append(profileBackend->listProfiles());
-    return ids;
+    return profileBackend->listProfiles();
 }
 
 QString ProfileService::displayName(const QString &profileId) const
@@ -110,7 +114,7 @@ QString ProfileService::displayName(const QString &profileId) const
     {
         return QStringLiteral("自定义配置");
     }
-    return profileId.isEmpty() ? QStringLiteral("默认") : profileId;
+    return profileId;
 }
 
 bool ProfileService::usesOverrideConfiguration() const
@@ -120,12 +124,18 @@ bool ProfileService::usesOverrideConfiguration() const
 
 bool ProfileService::switchTo(const QString &profileId)
 {
-    if (!overrideConfiguration && profileId == currentId)
+    if (profileId.isEmpty())
+    {
+        return false;
+    }
+
+    if (!overrideConfiguration && profileId == currentId && currentSettings != nullptr)
     {
         return true;
     }
 
-    if (!QFileInfo::exists(profileBackend->profilePath(profileId)))
+    const QString path = profileBackend->profilePath(profileId);
+    if (path.isEmpty() || !QFileInfo::exists(path))
     {
         return false;
     }
@@ -150,7 +160,9 @@ QString ProfileService::createProfileFrom(
     const QString &sourceProfileId
 )
 {
-    QSettings *sourceSettings = settingsFor(sourceProfileId);
+    QSettings *sourceSettings = sourceProfileId.isEmpty()
+        ? nullptr
+        : settingsFor(sourceProfileId);
     if (sourceSettings == nullptr)
     {
         sourceSettings = currentSettings;
@@ -175,7 +187,7 @@ QString ProfileService::createProfileFrom(
     QSet<int> usedPorts;
     const QStringList existingIds = overrideConfiguration
         ? (QStringList{currentId} + profileBackend->listProfiles())
-        : (QStringList{QString()} + profileBackend->listProfiles());
+        : profileBackend->listProfiles();
     for (const QString &id : existingIds)
     {
         if (id == newProfileId)
@@ -213,19 +225,27 @@ QString ProfileService::createProfileFrom(
         }
     }
 
-    const ProxyPortPair basePair{
-        sourceSettings != nullptr
-            ? sourceSettings->value("ZJUConnect/SOCKS5Port", 11080).toInt()
-            : 11080,
-        sourceSettings != nullptr
-            ? sourceSettings->value("ZJUConnect/HTTPPort", 11081).toInt()
-            : 11081
-    };
-    const ProxyPortPair nextPorts = allocateNextProxyPorts(basePair, usedPorts);
+    const ProxyPortPair nextPorts = (sourceSettings == nullptr && usedPorts.isEmpty())
+        ? ProxyPortPair{11080, 11081}
+        : allocateNextProxyPorts(
+            ProxyPortPair{
+                sourceSettings != nullptr
+                    ? sourceSettings->value("ZJUConnect/SOCKS5Port", 11080).toInt()
+                    : 11080,
+                sourceSettings != nullptr
+                    ? sourceSettings->value("ZJUConnect/HTTPPort", 11081).toInt()
+                    : 11081
+            },
+            usedPorts
+        );
 
     QSettings *createdSettings = settingsFor(newProfileId);
     if (createdSettings != nullptr)
     {
+        if (sourceSettings == nullptr && !createdSettings->contains("Common/ConfigVersion"))
+        {
+            DefaultSettings::reset(*createdSettings);
+        }
         createdSettings->setValue("ZJUConnect/SOCKS5Port", nextPorts.socksPort);
         createdSettings->setValue("ZJUConnect/HTTPPort", nextPorts.httpPort);
         createdSettings->setValue("Common/ConnectAfterStart", false);
@@ -310,10 +330,17 @@ bool ProfileService::removeProfile(const QString &profileId)
     }
 
     const bool removingCurrent = !overrideConfiguration && profileId == currentId;
-    const QString defaultProfilePath = profileBackend->profilePath("");
-    if (removingCurrent && !QFileInfo::exists(defaultProfilePath))
+    QString fallbackId;
+    if (removingCurrent)
     {
-        return false;
+        for (const QString &candidateId : profileBackend->listProfiles())
+        {
+            if (candidateId != profileId)
+            {
+                fallbackId = candidateId;
+                break;
+            }
+        }
     }
 
     if (QSettings *targetSettings = settingsCache.value(profileId, nullptr))
@@ -321,7 +348,7 @@ bool ProfileService::removeProfile(const QString &profileId)
         targetSettings->sync();
     }
 
-    if (removingCurrent && !profileBackend->setActiveProfile(""))
+    if (removingCurrent && !profileBackend->setActiveProfile(fallbackId))
     {
         return false;
     }
@@ -339,15 +366,15 @@ bool ProfileService::removeProfile(const QString &profileId)
 
     if (removingCurrent)
     {
-        currentId.clear();
-        currentSettings = settingsFor(QString());
+        currentId = fallbackId;
+        currentSettings = fallbackId.isEmpty() ? nullptr : settingsFor(fallbackId);
     }
 
     emit profilesChanged();
     return true;
 }
 
-bool ProfileService::removeCurrentAndSwitchToDefault()
+bool ProfileService::removeCurrent()
 {
     return removeProfile(currentId);
 }
