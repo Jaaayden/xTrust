@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QInputDialog>
@@ -70,6 +71,62 @@ QString trayStateMarker(ConnectionState state)
         return QStringLiteral("○");
     }
     return QStringLiteral("○");
+}
+
+QString connectionStateProperty(ConnectionState state)
+{
+    switch (state)
+    {
+    case ConnectionState::Disconnected:
+        return QStringLiteral("disconnected");
+    case ConnectionState::Starting:
+        return QStringLiteral("starting");
+    case ConnectionState::Running:
+        return QStringLiteral("running");
+    case ConnectionState::Stopping:
+        return QStringLiteral("stopping");
+    case ConnectionState::Reconnecting:
+        return QStringLiteral("reconnecting");
+    case ConnectionState::Interrupted:
+    case ConnectionState::Failed:
+        return QStringLiteral("failed");
+    }
+    return QStringLiteral("disconnected");
+}
+
+QString inspectorStatusText(ConnectionState state, bool systemProxyOwner)
+{
+    switch (state)
+    {
+    case ConnectionState::Disconnected:
+        return QStringLiteral("未连接");
+    case ConnectionState::Starting:
+        return QStringLiteral("连接中...");
+    case ConnectionState::Running:
+        return systemProxyOwner
+            ? QStringLiteral("已连接 · 系统代理")
+            : QStringLiteral("已连接");
+    case ConnectionState::Stopping:
+        return QStringLiteral("断开中...");
+    case ConnectionState::Reconnecting:
+        return QStringLiteral("重连中...");
+    case ConnectionState::Interrupted:
+        return QStringLiteral("已中断");
+    case ConnectionState::Failed:
+        return QStringLiteral("连接失败");
+    }
+    return QStringLiteral("未连接");
+}
+
+void repolishWidget(QWidget *widget)
+{
+    if (widget == nullptr)
+    {
+        return;
+    }
+    widget->style()->unpolish(widget);
+    widget->style()->polish(widget);
+    widget->update();
 }
 
 void openUpdatePrompt(
@@ -180,16 +237,22 @@ MainWindow::MainWindow(
             {
                 ui->disableProxyAction->setEnabled(!busy);
                 refreshAllProfileCards();
+                refreshInspector();
+                refreshSelectionDependentActions();
             });
     connect(systemProxySession, &SystemProxySession::enabledChanged, this,
             [this](bool)
             {
                 refreshAllProfileCards();
+                refreshInspector();
+                refreshSelectionDependentActions();
             });
     connect(coordinator, &MainWindowCoordinator::systemProxyOwnerChanged, this,
             [this](const std::optional<QString> &)
             {
                 refreshAllProfileCards();
+                refreshInspector();
+                refreshSelectionDependentActions();
             });
 
     connect(connectionManager, &ConnectionManager::stateChanged, this,
@@ -199,6 +262,7 @@ MainWindow::MainWindow(
                 refreshActiveSummary();
                 refreshTrayMenu();
                 refreshProfileMenu();
+                refreshInspector();
             });
     connect(connectionManager, &ConnectionManager::finished, this,
             [this](const QString &profileId, ZJU_ERROR)
@@ -207,6 +271,7 @@ MainWindow::MainWindow(
                 refreshActiveSummary();
                 refreshTrayMenu();
                 refreshProfileMenu();
+                refreshInspector();
                 if (quittingInProgress && !connectionManager->hasAnyActiveSession())
                 {
                     QApplication::quit();
@@ -239,15 +304,27 @@ MainWindow::MainWindow(
     // 文件-退出
     connect(ui->exitAction, &QAction::triggered, this, &MainWindow::gracefullyQuit);
 
-    // 顶部按钮 & 菜单绑定（针对当前选中的配置）
+    // 顶部按钮 & Inspector 快捷按钮绑定（针对当前选中的配置）
     connect(ui->newProfilePushButton, &QPushButton::clicked,
             this, &MainWindow::createProfile);
     connect(ui->settingAction, &QAction::triggered, this,
             [this]() { openSettingsForProfile(selectedProfileId); });
-    connect(ui->settingPushButton, &QPushButton::clicked,
+    connect(ui->inspectorSettingsButton, &QPushButton::clicked,
             ui->settingAction, &QAction::trigger);
-    connect(ui->guidePushButton, &QPushButton::clicked,
+    connect(ui->inspectorGuideButton, &QPushButton::clicked,
             ui->configurationGuideAction, &QAction::trigger);
+    connect(ui->inspectorSystemProxyButton, &QPushButton::clicked, this,
+            [this]()
+            {
+                if (!selectedProfileId.isEmpty())
+                {
+                    connectionUiController->toggleSystemProxy(selectedProfileId);
+                }
+            });
+    connect(ui->inspectorSocksChip, &QPushButton::clicked, this,
+            [this]() { copyInspectorEndpoint(true); });
+    connect(ui->inspectorHttpChip, &QPushButton::clicked, this,
+            [this]() { copyInspectorEndpoint(false); });
     connect(ui->openLogPushButton, &QPushButton::clicked,
             ui->openLogAction, &QAction::trigger);
     connect(ui->disconnectAllPushButton, &QPushButton::clicked, this,
@@ -593,7 +670,7 @@ void MainWindow::rebuildProfileCards()
         descLabel->setAlignment(Qt::AlignCenter);
         descLabel->setWordWrap(true);
 
-        auto *createButton = new QPushButton(QStringLiteral("新建配置"), emptyFrame);
+        auto *createButton = new QPushButton(QStringLiteral("+ 新建配置"), emptyFrame);
         createButton->setObjectName(QStringLiteral("emptyProfileCreateButton"));
         createButton->setCursor(Qt::PointingHandCursor);
         connect(createButton, &QPushButton::clicked, this, &MainWindow::createProfile);
@@ -652,6 +729,7 @@ void MainWindow::rebuildProfileCards()
     refreshAllProfileCards();
     refreshActiveSummary();
     refreshSelectionDependentActions();
+    refreshInspector();
 }
 
 void MainWindow::refreshAllProfileCards()
@@ -727,35 +805,209 @@ void MainWindow::refreshActiveSummary()
     }
 
     const int totalProfiles = profileService->allProfileIds().size();
-    if (totalProfiles == 0)
+    ui->profileCountLabel->setText(QString::number(totalProfiles));
+
+    QString globalStateProp = QStringLiteral("idle");
+    if (activeIds.isEmpty())
     {
-        ui->activeSummaryLabel->setText(
-            QStringLiteral("暂无配置 · 点击「新建配置」开始")
-        );
-    }
-    else if (activeIds.isEmpty())
-    {
-        ui->activeSummaryLabel->setText(
-            QStringLiteral("共 %1 个配置 · 暂无活动连接").arg(totalProfiles)
-        );
+        ui->activeSummaryLabel->setText(QStringLiteral("待机中"));
     }
     else if (runningCount == activeIds.size())
     {
         ui->activeSummaryLabel->setText(
-            QStringLiteral("共 %1 个配置 · %2 个已连接").arg(totalProfiles).arg(runningCount)
+            QStringLiteral("%1 个已连接").arg(runningCount)
         );
+        globalStateProp = QStringLiteral("running");
+    }
+    else if (runningCount > 0)
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("%1 个已连接 · 连接中").arg(runningCount)
+        );
+        globalStateProp = QStringLiteral("connecting");
     }
     else
     {
         ui->activeSummaryLabel->setText(
-            QStringLiteral("共 %1 个配置 · %2 个运行中（%3 个已连接）")
-                .arg(totalProfiles)
-                .arg(activeIds.size())
-                .arg(runningCount)
+            QStringLiteral("正在连接 (%1)").arg(activeIds.size())
         );
+        globalStateProp = QStringLiteral("connecting");
     }
 
+    ui->globalStatusPill->setProperty("connectionState", globalStateProp);
+    ui->globalStatusDot->setProperty("connectionState", globalStateProp);
+    ui->activeSummaryLabel->setProperty("connectionState", globalStateProp);
+    repolishWidget(ui->globalStatusPill);
+    repolishWidget(ui->globalStatusDot);
+    repolishWidget(ui->activeSummaryLabel);
+
     ui->disconnectAllPushButton->setEnabled(!activeIds.isEmpty());
+}
+
+void MainWindow::refreshInspector()
+{
+    QSettings *profileSettings =
+        !selectedProfileId.isEmpty() ? profileService->settingsFor(selectedProfileId) : nullptr;
+    const bool hasSelected = profileSettings != nullptr;
+
+    ui->inspectorContentWidget->setVisible(hasSelected);
+    ui->inspectorEmptyWidget->setVisible(!hasSelected);
+    if (!hasSelected)
+    {
+        return;
+    }
+
+    const QString displayName = profileService->displayName(selectedProfileId);
+    const QFontMetrics nameMetrics(ui->inspectorProfileNameLabel->font());
+    ui->inspectorProfileNameLabel->setText(
+        nameMetrics.elidedText(displayName, Qt::ElideRight, 240)
+    );
+    ui->inspectorProfileNameLabel->setToolTip(displayName);
+
+    const QString protocolSetting =
+        profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString();
+    const QString protocolLabel =
+        protocolSetting.compare("atrust", Qt::CaseInsensitive) == 0
+            ? QStringLiteral("aTrust")
+            : QStringLiteral("EasyConnect");
+    ui->inspectorProtocolBadge->setText(protocolLabel);
+
+    const ConnectionState state = connectionManager->state(selectedProfileId);
+    const QString stateProp = connectionStateProperty(state);
+    const std::optional<QString> proxyOwner = coordinator->systemProxyOwnerProfileId();
+    const bool ownsSystemProxy =
+        systemProxySession->isEnabled()
+        && proxyOwner.has_value()
+        && *proxyOwner == selectedProfileId;
+
+    ui->inspectorStatusLabel->setText(inspectorStatusText(state, ownsSystemProxy));
+    ui->inspectorStatusPill->setProperty("connectionState", stateProp);
+    ui->inspectorStatusDot->setProperty("connectionState", stateProp);
+    ui->inspectorStatusLabel->setProperty("connectionState", stateProp);
+    repolishWidget(ui->inspectorStatusPill);
+    repolishWidget(ui->inspectorStatusDot);
+    repolishWidget(ui->inspectorStatusLabel);
+
+    const QString serverAddress =
+        profileSettings->value("ZJUConnect/ServerAddress").toString().trimmed();
+    if (serverAddress.isEmpty())
+    {
+        ui->inspectorServerLabel->setText(QStringLiteral("未配置服务器"));
+        ui->inspectorServerLabel->setToolTip(QString());
+    }
+    else
+    {
+        const QFontMetrics serverMetrics(ui->inspectorServerLabel->font());
+        const QString fullText = QStringLiteral("服务器 · ") + serverAddress;
+        ui->inspectorServerLabel->setText(
+            serverMetrics.elidedText(fullText, Qt::ElideRight, 280)
+        );
+        ui->inspectorServerLabel->setToolTip(serverAddress);
+    }
+
+    ui->inspectorSystemProxyButton->setText(
+        ownsSystemProxy ? QStringLiteral("清除系统代理") : QStringLiteral("设为系统代理")
+    );
+
+    const int socksPort = profileSettings->value("ZJUConnect/SOCKS5Port").toInt();
+    if (socksPort > 0)
+    {
+        const QString endpoint = QStringLiteral("127.0.0.1:%1").arg(socksPort);
+        ui->inspectorSocksChip->setEnabled(true);
+        ui->inspectorSocksChip->setText(
+            socksEndpointCopied
+                ? QStringLiteral("SOCKS5 %1 · 已复制").arg(endpoint)
+                : QStringLiteral("SOCKS5 %1").arg(endpoint)
+        );
+        ui->inspectorSocksChip->setToolTip(QStringLiteral("点击复制 %1").arg(endpoint));
+        ui->inspectorSocksChip->setProperty(
+            "copied",
+            socksEndpointCopied ? QStringLiteral("true") : QStringLiteral("false")
+        );
+    }
+    else
+    {
+        ui->inspectorSocksChip->setEnabled(false);
+        ui->inspectorSocksChip->setText(QStringLiteral("SOCKS5 未配置"));
+        ui->inspectorSocksChip->setToolTip(QString());
+        ui->inspectorSocksChip->setProperty("copied", QStringLiteral("false"));
+    }
+    repolishWidget(ui->inspectorSocksChip);
+
+    const int httpPort = profileSettings->value("ZJUConnect/HTTPPort").toInt();
+    if (httpPort > 0)
+    {
+        const QString endpoint = QStringLiteral("127.0.0.1:%1").arg(httpPort);
+        ui->inspectorHttpChip->setEnabled(true);
+        ui->inspectorHttpChip->setText(
+            httpEndpointCopied
+                ? QStringLiteral("HTTP %1 · 已复制").arg(endpoint)
+                : QStringLiteral("HTTP %1").arg(endpoint)
+        );
+        ui->inspectorHttpChip->setToolTip(QStringLiteral("点击复制 %1").arg(endpoint));
+        ui->inspectorHttpChip->setProperty(
+            "copied",
+            httpEndpointCopied ? QStringLiteral("true") : QStringLiteral("false")
+        );
+    }
+    else
+    {
+        ui->inspectorHttpChip->setEnabled(false);
+        ui->inspectorHttpChip->setText(QStringLiteral("HTTP 未配置"));
+        ui->inspectorHttpChip->setToolTip(QString());
+        ui->inspectorHttpChip->setProperty("copied", QStringLiteral("false"));
+    }
+    repolishWidget(ui->inspectorHttpChip);
+}
+
+void MainWindow::copyInspectorEndpoint(bool isSocks)
+{
+    QSettings *profileSettings =
+        !selectedProfileId.isEmpty() ? profileService->settingsFor(selectedProfileId) : nullptr;
+    if (profileSettings == nullptr)
+    {
+        return;
+    }
+
+    const int port = profileSettings
+        ->value(isSocks ? "ZJUConnect/SOCKS5Port" : "ZJUConnect/HTTPPort")
+        .toInt();
+    if (port <= 0)
+    {
+        return;
+    }
+
+    const QString endpoint = QStringLiteral("127.0.0.1:%1").arg(port);
+    QApplication::clipboard()->setText(endpoint);
+
+    if (isSocks)
+    {
+        socksEndpointCopied = true;
+        const quint64 token = ++socksCopyToken;
+        refreshInspector();
+        QTimer::singleShot(1500, this, [this, token]()
+        {
+            if (socksCopyToken == token)
+            {
+                socksEndpointCopied = false;
+                refreshInspector();
+            }
+        });
+    }
+    else
+    {
+        httpEndpointCopied = true;
+        const quint64 token = ++httpCopyToken;
+        refreshInspector();
+        QTimer::singleShot(1500, this, [this, token]()
+        {
+            if (httpCopyToken == token)
+            {
+                httpEndpointCopied = false;
+                refreshInspector();
+            }
+        });
+    }
 }
 
 void MainWindow::refreshSelectionDependentActions()
@@ -770,12 +1022,17 @@ void MainWindow::refreshSelectionDependentActions()
         && !selectedActive;
 
     ui->settingAction->setEnabled(hasSelected);
-    ui->settingPushButton->setEnabled(hasSelected);
     ui->configurationGuideAction->setEnabled(hasSelected && !selectedActive);
-    ui->guidePushButton->setEnabled(hasSelected && !selectedActive);
     ui->clearClientDataAction->setEnabled(hasSelected);
     ui->trustDeviceAction->setEnabled(hasSelected);
     ui->untrustDeviceAction->setEnabled(hasSelected);
+
+    ui->inspectorSettingsButton->setEnabled(hasSelected);
+    ui->inspectorGuideButton->setEnabled(hasSelected && !selectedActive);
+    ui->inspectorSystemProxyButton->setEnabled(
+        hasSelected && selectedActive && !systemProxySession->isBusy()
+    );
+
     if (renameProfileAction != nullptr)
     {
         renameProfileAction->setEnabled(selectedIsManaged);
@@ -972,8 +1229,14 @@ void MainWindow::selectProfile(const QString &profileId)
     }
 
     selectedProfileId = profileId;
+    socksEndpointCopied = false;
+    httpEndpointCopied = false;
+    ++socksCopyToken;
+    ++httpCopyToken;
+
     refreshAllProfileCards();
     refreshProfileMenu();
+    refreshInspector();
 }
 
 void MainWindow::createProfile()
@@ -1053,8 +1316,16 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
     connect(settingWindow, &SettingWindow::settingsApplied, this,
             [this](const QString &updatedId)
             {
+                if (updatedId == selectedProfileId)
+                {
+                    socksEndpointCopied = false;
+                    httpEndpointCopied = false;
+                    ++socksCopyToken;
+                    ++httpCopyToken;
+                }
                 refreshProfileCard(updatedId);
                 refreshTrayMenu();
+                refreshInspector();
             });
     settingWindow->show();
 }
@@ -1129,6 +1400,7 @@ void MainWindow::openConfigurationGuideForProfile(const QString &profileId)
 
     refreshProfileCard(profileId);
     refreshTrayMenu();
+    refreshInspector();
     qInfo().noquote() << QStringLiteral("已通过配置引导更新配置「%1」").arg(displayName);
 }
 

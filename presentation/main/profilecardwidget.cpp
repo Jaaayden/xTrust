@@ -1,12 +1,15 @@
 #include "profilecardwidget.h"
 
 #include <QAction>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStyle>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -33,26 +36,24 @@ QString statePropertyValue(ConnectionState state)
     return QStringLiteral("disconnected");
 }
 
-QString stateStatusText(ConnectionState state, bool systemProxyOwner)
+QString stateStatusText(ConnectionState state)
 {
     switch (state)
     {
     case ConnectionState::Disconnected:
-        return QStringLiteral("尚未连接");
+        return QStringLiteral("未连接");
     case ConnectionState::Starting:
-        return QStringLiteral("正在连接...");
+        return QStringLiteral("连接中...");
     case ConnectionState::Running:
-        return systemProxyOwner
-            ? QStringLiteral("已连接 · 系统代理已启用")
-            : QStringLiteral("已连接 · 代理端口运行中");
+        return QStringLiteral("已连接");
     case ConnectionState::Stopping:
-        return QStringLiteral("正在断开...");
+        return QStringLiteral("断开中...");
     case ConnectionState::Reconnecting:
-        return QStringLiteral("正在重连...");
+        return QStringLiteral("重连中...");
     case ConnectionState::Interrupted:
-        return QStringLiteral("连接已意外断开");
+        return QStringLiteral("已中断");
     case ConnectionState::Failed:
-        return QStringLiteral("连接失败，请查看右侧日志");
+        return QStringLiteral("连接失败");
     }
     return {};
 }
@@ -63,6 +64,13 @@ bool isSessionActiveState(ConnectionState state)
         || state == ConnectionState::Running
         || state == ConnectionState::Stopping
         || state == ConnectionState::Reconnecting;
+}
+
+QString formatPortChip(const QString &prefix, int port)
+{
+    return port > 0
+        ? QStringLiteral("%1 :%2").arg(prefix).arg(port)
+        : QStringLiteral("%1 :—").arg(prefix);
 }
 
 void repolish(QWidget *widget)
@@ -81,42 +89,30 @@ ProfileCardWidget::ProfileCardWidget(QWidget *parent)
     setCursor(Qt::PointingHandCursor);
 
     auto *rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(12, 10, 12, 10);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(14, 13, 14, 13);
+    rootLayout->setSpacing(8);
 
+    // Row 1: status dot + profile name + primary pill toggle + more menu
     auto *topRow = new QHBoxLayout();
     topRow->setSpacing(8);
 
     statusIndicator = new QLabel(this);
     statusIndicator->setObjectName(QStringLiteral("profileCardStatusDot"));
-    statusIndicator->setFixedSize(10, 10);
+    statusIndicator->setFixedSize(8, 8);
 
     nameLabel = new QLabel(this);
     nameLabel->setObjectName(QStringLiteral("profileCardNameLabel"));
-
-    autoConnectBadge = new QLabel(QStringLiteral("自连"), this);
-    autoConnectBadge->setObjectName(QStringLiteral("profileBadgeLabel"));
-    autoConnectBadge->setToolTip(QStringLiteral("启动软件后自动连接此配置"));
-
-    tunBadge = new QLabel(QStringLiteral("TUN"), this);
-    tunBadge->setObjectName(QStringLiteral("profileBadgeLabel"));
-    tunBadge->setToolTip(QStringLiteral("已启用 TUN 虚拟网卡模式"));
-
-    proxyBadge = new QLabel(QStringLiteral("系统代理"), this);
-    proxyBadge->setObjectName(QStringLiteral("profileBadgeAccentLabel"));
-    proxyBadge->setToolTip(QStringLiteral("当前全局系统代理指向此配置"));
+    nameLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    nameLabel->setMinimumWidth(0);
 
     actionButton = new QPushButton(QStringLiteral("连接"), this);
     actionButton->setObjectName(QStringLiteral("profileCardActionButton"));
     actionButton->setCursor(Qt::PointingHandCursor);
 
-    settingsButton = new QPushButton(QStringLiteral("设置"), this);
-    settingsButton->setObjectName(QStringLiteral("profileCardSecondaryButton"));
-    settingsButton->setCursor(Qt::PointingHandCursor);
-
     moreButton = new QToolButton(this);
     moreButton->setObjectName(QStringLiteral("profileCardMoreButton"));
     moreButton->setText(QStringLiteral("···"));
+    moreButton->setToolTip(QStringLiteral("更多操作"));
     moreButton->setPopupMode(QToolButton::InstantPopup);
     moreButton->setCursor(Qt::PointingHandCursor);
 
@@ -132,27 +128,68 @@ ProfileCardWidget::ProfileCardWidget(QWidget *parent)
     deleteAction = moreMenu->addAction(QStringLiteral("删除配置"));
     moreButton->setMenu(moreMenu);
 
-    topRow->addWidget(statusIndicator);
-    topRow->addWidget(nameLabel);
-    topRow->addWidget(autoConnectBadge);
-    topRow->addWidget(tunBadge);
-    topRow->addWidget(proxyBadge);
-    topRow->addStretch(1);
-    topRow->addWidget(actionButton);
-    topRow->addWidget(settingsButton);
-    topRow->addWidget(moreButton);
+    topRow->addWidget(statusIndicator, 0, Qt::AlignVCenter);
+    topRow->addWidget(nameLabel, 1);
+    topRow->addWidget(actionButton, 0, Qt::AlignVCenter);
+    topRow->addWidget(moreButton, 0, Qt::AlignVCenter);
 
-    detailLabel = new QLabel(this);
-    detailLabel->setObjectName(QStringLiteral("profileCardDetailLabel"));
-    detailLabel->setWordWrap(true);
+    // Row 2: protocol pill + server address + optional mode badges
+    auto *middleRow = new QHBoxLayout();
+    middleRow->setSpacing(6);
+
+    protocolBadge = new QLabel(this);
+    protocolBadge->setObjectName(QStringLiteral("profileProtocolBadge"));
+
+    serverLabel = new QLabel(this);
+    serverLabel->setObjectName(QStringLiteral("profileCardServerLabel"));
+    serverLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    serverLabel->setMinimumWidth(0);
+
+    autoConnectBadge = new QLabel(QStringLiteral("自连"), this);
+    autoConnectBadge->setObjectName(QStringLiteral("profileBadgeLabel"));
+    autoConnectBadge->setToolTip(QStringLiteral("启动软件后自动连接此配置"));
+
+    tunBadge = new QLabel(QStringLiteral("TUN"), this);
+    tunBadge->setObjectName(QStringLiteral("profileBadgeLabel"));
+    tunBadge->setToolTip(QStringLiteral("已启用 TUN 虚拟网卡模式"));
+
+    proxyBadge = new QLabel(QStringLiteral("系统代理"), this);
+    proxyBadge->setObjectName(QStringLiteral("profileBadgeAccentLabel"));
+    proxyBadge->setToolTip(QStringLiteral("当前全局系统代理指向此配置"));
+
+    middleRow->addWidget(protocolBadge, 0, Qt::AlignVCenter);
+    middleRow->addWidget(serverLabel, 1, Qt::AlignVCenter);
+    middleRow->addWidget(autoConnectBadge, 0, Qt::AlignVCenter);
+    middleRow->addWidget(tunBadge, 0, Qt::AlignVCenter);
+    middleRow->addWidget(proxyBadge, 0, Qt::AlignVCenter);
+
+    // Row 3: monospace port chips + status label + ghost settings button
+    auto *bottomRow = new QHBoxLayout();
+    bottomRow->setSpacing(6);
+
+    socksPortChip = new QLabel(this);
+    socksPortChip->setObjectName(QStringLiteral("profilePortChip"));
+
+    httpPortChip = new QLabel(this);
+    httpPortChip->setObjectName(QStringLiteral("profilePortChip"));
 
     statusLabel = new QLabel(this);
     statusLabel->setObjectName(QStringLiteral("profileCardStatusLabel"));
-    statusLabel->setWordWrap(true);
+    statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+    settingsButton = new QPushButton(QStringLiteral("设置"), this);
+    settingsButton->setObjectName(QStringLiteral("profileCardSecondaryButton"));
+    settingsButton->setCursor(Qt::PointingHandCursor);
+
+    bottomRow->addWidget(socksPortChip, 0, Qt::AlignVCenter);
+    bottomRow->addWidget(httpPortChip, 0, Qt::AlignVCenter);
+    bottomRow->addStretch(1);
+    bottomRow->addWidget(statusLabel, 0, Qt::AlignVCenter);
+    bottomRow->addWidget(settingsButton, 0, Qt::AlignVCenter);
 
     rootLayout->addLayout(topRow);
-    rootLayout->addWidget(detailLabel);
-    rootLayout->addWidget(statusLabel);
+    rootLayout->addLayout(middleRow);
+    rootLayout->addLayout(bottomRow);
 
     connect(actionButton, &QPushButton::clicked, this, [this]()
     {
@@ -207,23 +244,23 @@ void ProfileCardWidget::setViewModel(const ProfileCardViewModel &viewModel)
     statusIndicator->setProperty("connectionState", stateProp);
     repolish(statusIndicator);
 
-    nameLabel->setText(viewModel.displayName);
+    fullDisplayName = viewModel.displayName;
+    nameLabel->setToolTip(fullDisplayName);
+
+    protocolBadge->setText(viewModel.protocolLabel);
+    fullServerAddress = viewModel.serverAddress.trimmed().isEmpty()
+        ? QStringLiteral("未配置服务器")
+        : viewModel.serverAddress.trimmed();
+    serverLabel->setToolTip(fullServerAddress);
+
     autoConnectBadge->setVisible(viewModel.autoConnect);
     tunBadge->setVisible(viewModel.tunEnabled);
     proxyBadge->setVisible(viewModel.systemProxyOwner);
 
-    QStringList details;
-    details.append(viewModel.protocolLabel);
-    details.append(
-        viewModel.serverAddress.trimmed().isEmpty()
-            ? QStringLiteral("未配置服务器")
-            : viewModel.serverAddress.trimmed()
-    );
-    details.append(QStringLiteral("SOCKS5 :%1").arg(viewModel.socksPort));
-    details.append(QStringLiteral("HTTP :%1").arg(viewModel.httpPort));
-    detailLabel->setText(details.join(QStringLiteral(" · ")));
+    socksPortChip->setText(formatPortChip(QStringLiteral("SOCKS5"), viewModel.socksPort));
+    httpPortChip->setText(formatPortChip(QStringLiteral("HTTP"), viewModel.httpPort));
 
-    statusLabel->setText(stateStatusText(viewModel.state, viewModel.systemProxyOwner));
+    statusLabel->setText(stateStatusText(viewModel.state));
     statusLabel->setProperty("connectionState", stateProp);
     repolish(statusLabel);
 
@@ -240,6 +277,9 @@ void ProfileCardWidget::setViewModel(const ProfileCardViewModel &viewModel)
     );
     renameAction->setEnabled(viewModel.canManage && !active);
     deleteAction->setEnabled(viewModel.canManage && !active);
+
+    updateElidedTexts();
+    QTimer::singleShot(0, this, &ProfileCardWidget::updateElidedTexts);
 }
 
 QString ProfileCardWidget::profileId() const
@@ -254,4 +294,37 @@ void ProfileCardWidget::mousePressEvent(QMouseEvent *event)
         emit selectedRequested(currentProfileId);
     }
     QFrame::mousePressEvent(event);
+}
+
+void ProfileCardWidget::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    updateElidedTexts();
+}
+
+void ProfileCardWidget::updateElidedTexts()
+{
+    if (nameLabel->width() > 8)
+    {
+        const QFontMetrics nameMetrics(nameLabel->font());
+        nameLabel->setText(
+            nameMetrics.elidedText(fullDisplayName, Qt::ElideRight, nameLabel->width())
+        );
+    }
+    else
+    {
+        nameLabel->setText(fullDisplayName);
+    }
+
+    if (serverLabel->width() > 8)
+    {
+        const QFontMetrics serverMetrics(serverLabel->font());
+        serverLabel->setText(
+            serverMetrics.elidedText(fullServerAddress, Qt::ElideRight, serverLabel->width())
+        );
+    }
+    else
+    {
+        serverLabel->setText(fullServerAddress);
+    }
 }

@@ -1,5 +1,5 @@
 QMainWindow {
-    background: #f2f7fa;
+    background: #F5F6F8;
 }
 
 QLabel,
@@ -7,251 +7,416 @@ QPlainTextEdit,
 QMenuBar,
 QMenu,
 QComboBox {
-    color: #202a31;
+    color: #101828;
 }
 
 QMenuBar {
-    background: #f2f7fa;
+    background: #F5F6F8;
 }
 
 QMenuBar::item:selected {
-    background: #e2f0f7;
+    background: #E4E7EC;
 }
 
 QMenu {
-    background: #ffffff;
-    border-color: #d5e1e8;
+    background: #FFFFFF;
+    border-color: #E4E7EC;
 }
 
 QMenu::item:selected {
-    background: #e1f1f9;
-    color: #176b92;
+    background: #EFF6FF;
+    color: #1D4ED8;
 }
 
+QMenu::separator {
+    background: #E4E7EC;
+}
+
+/* Header */
 #applicationNameLabel {
-    color: #18242b;
-}
-
-#applicationSubtitleLabel,
-#logSubtitleLabel,
-#logHintLabel,
-#supportLabel,
-#activeSummaryLabel {
-    color: #60727d;
+    color: #101828;
 }
 
 #versionLabel {
-    background: #e3eef4;
-    color: #506b7a;
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+    color: #667085;
 }
 
+#globalStatusPill {
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+}
+
+#globalStatusPill[connectionState="running"] {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+}
+
+#globalStatusPill[connectionState="connecting"] {
+    background: #FFFBEB;
+    border-color: #FDE68A;
+}
+
+#globalStatusDot {
+    background: #98A2B3;
+}
+
+#globalStatusDot[connectionState="running"] {
+    background: #059669;
+}
+
+#globalStatusDot[connectionState="connecting"] {
+    background: #D97706;
+}
+
+#activeSummaryLabel {
+    color: #667085;
+}
+
+#activeSummaryLabel[connectionState="running"] {
+    color: #059669;
+}
+
+#activeSummaryLabel[connectionState="connecting"] {
+    color: #D97706;
+}
+
+/* Panels */
 #controlPanel,
+#inspectorPanel,
 #logPanel {
-    background: #ffffff;
-    border-color: #d7e3e9;
+    background: #FFFFFF;
+    border-color: #E4E7EC;
 }
 
 #connectionEyebrowLabel,
 #logTitleLabel,
-#profileCardNameLabel {
-    color: #202a31;
+#inspectorProfileNameLabel,
+#inspectorEmptyTitleLabel,
+#profileCardNameLabel,
+#emptyProfileTitleLabel {
+    color: #101828;
 }
 
+#profileCountLabel {
+    background: #F2F4F7;
+    color: #475467;
+}
+
+#inspectorServerLabel,
+#inspectorEmptyDescLabel,
+#profileCardServerLabel,
+#profileCardStatusLabel,
+#emptyProfileDescLabel {
+    color: #667085;
+}
+
+/* Profile Cards */
 #profileCard {
-    background: #f8fbfd;
-    border-color: #dce7ee;
+    background: #F9FAFB;
+    border-color: #E4E7EC;
 }
 
 #profileCard:hover {
-    background: #f2f8fc;
-    border-color: #b7d0de;
+    background: #F2F4F7;
+    border-color: #D0D5DD;
 }
 
 #profileCard[selected="true"] {
-    background: #edf6fb;
-    border-color: #167aa8;
+    background: #EFF6FF;
+    border-color: #2563EB;
+}
+
+#profileCard[selected="true"]:hover {
+    background: #EBF3FE;
+    border-color: #1D4ED8;
 }
 
 #emptyProfileState {
-    background: #f8fbfd;
-    border-color: #c9d8e2;
+    background: #F9FAFB;
+    border-color: #D0D5DD;
 }
 
-#emptyProfileTitleLabel {
-    color: #202a31;
-}
-
-#emptyProfileDescLabel {
-    color: #5f717c;
-}
-
-QPushButton#emptyProfileCreateButton {
-    background: #167aa8;
-    border-color: #167aa8;
-    color: #ffffff;
-}
-
-QPushButton#emptyProfileCreateButton:hover {
-    background: #126b94;
-    border-color: #126b94;
-}
-
-QPushButton#emptyProfileCreateButton:pressed {
-    background: #0f5a7d;
-}
-
-#profileCardDetailLabel,
-#profileCardStatusLabel {
-    color: #5f717c;
-}
-
-#profileCardStatusLabel[connectionState="running"] {
-    color: #26784b;
-}
-
-#profileCardStatusLabel[connectionState="starting"],
-#profileCardStatusLabel[connectionState="reconnecting"] {
-    color: #9e641b;
-}
-
-#profileCardStatusLabel[connectionState="failed"] {
-    color: #a63d3d;
-}
-
+#profileProtocolBadge,
+#inspectorProtocolBadge,
 #profileBadgeLabel {
-    background: #e4eff5;
-    color: #4b6575;
+    background: #F2F4F7;
+    color: #475467;
 }
 
 #profileBadgeAccentLabel {
-    background: #dff1fa;
-    color: #146c94;
+    background: #EFF6FF;
+    color: #1D4ED8;
 }
 
-#profileCardStatusDot {
-    background: #9eacb5;
+#profilePortChip {
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+    color: #344054;
+}
+
+/* Status Dots & Labels */
+#profileCardStatusDot,
+#inspectorStatusDot {
+    background: #98A2B3;
 }
 
 #profileCardStatusDot[connectionState="starting"],
-#profileCardStatusDot[connectionState="reconnecting"] {
-    background: #bc7a27;
+#profileCardStatusDot[connectionState="reconnecting"],
+#inspectorStatusDot[connectionState="starting"],
+#inspectorStatusDot[connectionState="reconnecting"] {
+    background: #D97706;
 }
 
-#profileCardStatusDot[connectionState="running"] {
-    background: #2e8b57;
+#profileCardStatusDot[connectionState="running"],
+#inspectorStatusDot[connectionState="running"] {
+    background: #059669;
 }
 
-#profileCardStatusDot[connectionState="stopping"] {
-    background: #71808a;
+#profileCardStatusDot[connectionState="stopping"],
+#inspectorStatusDot[connectionState="stopping"] {
+    background: #667085;
 }
 
-#profileCardStatusDot[connectionState="failed"] {
-    background: #b94b4b;
+#profileCardStatusDot[connectionState="failed"],
+#inspectorStatusDot[connectionState="failed"] {
+    background: #DC2626;
 }
 
+#profileCardStatusLabel[connectionState="running"],
+#inspectorStatusLabel[connectionState="running"] {
+    color: #059669;
+}
+
+#profileCardStatusLabel[connectionState="starting"],
+#profileCardStatusLabel[connectionState="reconnecting"],
+#inspectorStatusLabel[connectionState="starting"],
+#inspectorStatusLabel[connectionState="reconnecting"] {
+    color: #D97706;
+}
+
+#profileCardStatusLabel[connectionState="failed"],
+#inspectorStatusLabel[connectionState="failed"] {
+    color: #DC2626;
+}
+
+#inspectorStatusPill {
+    background: #F9FAFB;
+    border-color: #E4E7EC;
+}
+
+#inspectorStatusPill[connectionState="running"] {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+}
+
+#inspectorStatusPill[connectionState="starting"],
+#inspectorStatusPill[connectionState="reconnecting"] {
+    background: #FFFBEB;
+    border-color: #FDE68A;
+}
+
+#inspectorStatusPill[connectionState="failed"] {
+    background: #FEF2F2;
+    border-color: #FECACA;
+}
+
+#inspectorStatusLabel {
+    color: #667085;
+}
+
+/* Primary Cobalt Buttons */
 QPushButton#newProfilePushButton,
-QPushButton#guidePushButton,
-QPushButton#settingPushButton,
-QPushButton#disconnectAllPushButton,
-QPushButton#openLogPushButton,
-QPushButton#copyLogPushButton,
-QPushButton#clearLogPushButton,
-QPushButton#profileCardSecondaryButton,
-QToolButton#profileCardMoreButton,
-QComboBox#logFilterComboBox {
-    background: #ffffff;
-    border-color: #c8d7df;
-    color: #2e3b43;
+QPushButton#emptyProfileCreateButton,
+QPushButton#profileCardActionButton {
+    background: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
 }
 
 QPushButton#newProfilePushButton:hover,
-QPushButton#guidePushButton:hover,
-QPushButton#settingPushButton:hover,
-QPushButton#disconnectAllPushButton:hover,
-QPushButton#openLogPushButton:hover,
-QPushButton#copyLogPushButton:hover,
-QPushButton#clearLogPushButton:hover,
-QPushButton#profileCardSecondaryButton:hover,
-QToolButton#profileCardMoreButton:hover,
-QComboBox#logFilterComboBox:hover {
-    background: #f0f7fa;
-    border-color: #a9c2cf;
+QPushButton#emptyProfileCreateButton:hover,
+QPushButton#profileCardActionButton:hover {
+    background: #1D4ED8;
+    border-color: #1D4ED8;
 }
 
 QPushButton#newProfilePushButton:pressed,
-QPushButton#guidePushButton:pressed,
-QPushButton#settingPushButton:pressed,
-QPushButton#disconnectAllPushButton:pressed,
-QPushButton#openLogPushButton:pressed,
-QPushButton#copyLogPushButton:pressed,
-QPushButton#clearLogPushButton:pressed,
-QPushButton#profileCardSecondaryButton:pressed,
-QToolButton#profileCardMoreButton:pressed {
-    background: #e3eff4;
-}
-
-QPushButton#newProfilePushButton:disabled,
-QPushButton#guidePushButton:disabled,
-QPushButton#settingPushButton:disabled,
-QPushButton#disconnectAllPushButton:disabled,
-QPushButton#openLogPushButton:disabled,
-QPushButton#copyLogPushButton:disabled,
-QPushButton#clearLogPushButton:disabled,
-QPushButton#profileCardSecondaryButton:disabled,
-QToolButton#profileCardMoreButton:disabled {
-    background: #edf2f4;
-    border-color: #dde5e9;
-    color: #9ca8ae;
-}
-
-QPushButton#profileCardActionButton {
-    background: #167aa8;
-    border-color: #167aa8;
-    color: #ffffff;
-}
-
-QPushButton#profileCardActionButton:hover {
-    background: #126b94;
-    border-color: #126b94;
-}
-
+QPushButton#emptyProfileCreateButton:pressed,
 QPushButton#profileCardActionButton:pressed {
-    background: #0f5a7d;
+    background: #1E40AF;
+    border-color: #1E40AF;
 }
 
+/* Active Disconnect Pill & Disconnect All */
 QPushButton#profileCardActionButton[connectionState="running"],
 QPushButton#profileCardActionButton[connectionState="starting"],
 QPushButton#profileCardActionButton[connectionState="reconnecting"],
-QPushButton#profileCardActionButton[connectionState="stopping"] {
-    background: #ffffff;
-    border-color: #c9aaa7;
-    color: #943f3f;
+QPushButton#profileCardActionButton[connectionState="stopping"],
+QPushButton#disconnectAllPushButton {
+    background: #FEF2F2;
+    border-color: #FECACA;
+    color: #DC2626;
 }
 
 QPushButton#profileCardActionButton[connectionState="running"]:hover,
 QPushButton#profileCardActionButton[connectionState="starting"]:hover,
 QPushButton#profileCardActionButton[connectionState="reconnecting"]:hover,
-QPushButton#profileCardActionButton[connectionState="stopping"]:hover {
-    background: #fbf3f2;
-    border-color: #b9807c;
+QPushButton#profileCardActionButton[connectionState="stopping"]:hover,
+QPushButton#disconnectAllPushButton:hover {
+    background: #FEE2E2;
+    border-color: #FCA5A5;
 }
 
+QPushButton#profileCardActionButton[connectionState="running"]:pressed,
+QPushButton#profileCardActionButton[connectionState="starting"]:pressed,
+QPushButton#profileCardActionButton[connectionState="reconnecting"]:pressed,
+QPushButton#profileCardActionButton[connectionState="stopping"]:pressed,
+QPushButton#disconnectAllPushButton:pressed {
+    background: #FECACA;
+}
+
+QPushButton#disconnectAllPushButton:disabled {
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+    color: #98A2B3;
+}
+
+/* Secondary & Ghost Buttons */
+QPushButton#inspectorSettingsButton,
+QPushButton#inspectorGuideButton,
+QPushButton#inspectorSystemProxyButton,
+QComboBox#logFilterComboBox {
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+    color: #344054;
+}
+
+QPushButton#inspectorSettingsButton:hover,
+QPushButton#inspectorGuideButton:hover,
+QPushButton#inspectorSystemProxyButton:hover,
+QComboBox#logFilterComboBox:hover {
+    background: #F9FAFB;
+    border-color: #D0D5DD;
+}
+
+QPushButton#inspectorSettingsButton:pressed,
+QPushButton#inspectorGuideButton:pressed,
+QPushButton#inspectorSystemProxyButton:pressed {
+    background: #F2F4F7;
+}
+
+QPushButton#openLogPushButton,
+QPushButton#copyLogPushButton,
+QPushButton#clearLogPushButton,
+QPushButton#profileCardSecondaryButton,
+QToolButton#profileCardMoreButton {
+    background: transparent;
+    border-color: transparent;
+    color: #667085;
+}
+
+QPushButton#openLogPushButton:hover,
+QPushButton#copyLogPushButton:hover,
+QPushButton#clearLogPushButton:hover,
+QPushButton#profileCardSecondaryButton:hover,
+QToolButton#profileCardMoreButton:hover {
+    background: #F2F4F7;
+    border-color: #E4E7EC;
+    color: #101828;
+}
+
+QPushButton#openLogPushButton:pressed,
+QPushButton#copyLogPushButton:pressed,
+QPushButton#clearLogPushButton:pressed,
+QPushButton#profileCardSecondaryButton:pressed,
+QToolButton#profileCardMoreButton:pressed {
+    background: #E4E7EC;
+}
+
+QPushButton#inspectorSettingsButton:disabled,
+QPushButton#inspectorGuideButton:disabled,
+QPushButton#inspectorSystemProxyButton:disabled,
+QPushButton#openLogPushButton:disabled,
+QPushButton#copyLogPushButton:disabled,
+QPushButton#clearLogPushButton:disabled,
+QPushButton#profileCardSecondaryButton:disabled,
+QToolButton#profileCardMoreButton:disabled {
+    background: #F9FAFB;
+    border-color: #EAECF0;
+    color: #98A2B3;
+}
+
+QComboBox#logFilterComboBox QAbstractItemView {
+    background: #FFFFFF;
+    border-color: #E4E7EC;
+    color: #101828;
+    selection-background-color: #EFF6FF;
+    selection-color: #1D4ED8;
+}
+
+/* Copyable Proxy Endpoint Chips */
+QPushButton#inspectorSocksChip,
+QPushButton#inspectorHttpChip {
+    background: #F9FAFB;
+    border-color: #E4E7EC;
+    color: #344054;
+}
+
+QPushButton#inspectorSocksChip:hover,
+QPushButton#inspectorHttpChip:hover {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
+}
+
+QPushButton#inspectorSocksChip[copied="true"],
+QPushButton#inspectorHttpChip[copied="true"] {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #059669;
+}
+
+QPushButton#inspectorSocksChip:disabled,
+QPushButton#inspectorHttpChip:disabled {
+    background: #F9FAFB;
+    border-color: #EAECF0;
+    color: #98A2B3;
+}
+
+/* Focus Rings */
+QPushButton#newProfilePushButton:focus,
+QPushButton#inspectorSettingsButton:focus,
+QPushButton#inspectorGuideButton:focus,
+QPushButton#inspectorSystemProxyButton:focus,
+QPushButton#openLogPushButton:focus,
+QPushButton#copyLogPushButton:focus,
+QPushButton#clearLogPushButton:focus,
+QComboBox#logFilterComboBox:focus {
+    border-color: #2563EB;
+}
+
+/* Log Console */
 #logPlainTextEdit {
-    background: #f6f9fb;
-    border-color: #dce6eb;
-    color: #2e3b43;
-    selection-background-color: #c4e5f4;
-    selection-color: #153746;
+    background: #F9FAFB;
+    border-color: #E4E7EC;
+    color: #1D2939;
+    selection-background-color: #DBEAFE;
+    selection-color: #1E3A8A;
 }
 
 #logPlainTextEdit:focus {
-    border-color: #65a6c4;
+    border-color: #93C5FD;
 }
 
-QScrollBar::handle:vertical {
-    background: #c2cfd6;
+/* Scrollbars */
+QScrollBar::handle:vertical,
+QScrollBar::handle:horizontal {
+    background: #D0D5DD;
 }
 
-QScrollBar::handle:vertical:hover {
-    background: #a5b7c0;
+QScrollBar::handle:vertical:hover,
+QScrollBar::handle:horizontal:hover {
+    background: #98A2B3;
 }

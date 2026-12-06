@@ -11,6 +11,7 @@ class QLabel;
 class QMenu;
 class QMouseEvent;
 class QPushButton;
+class QResizeEvent;
 class QToolButton;
 
 struct ProfileCardViewModel
@@ -54,16 +55,24 @@ signals:
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
+    void updateElidedTexts();
+
     QString currentProfileId;
+    QString fullDisplayName;
+    QString fullServerAddress;
 
     QLabel *statusIndicator;
     QLabel *nameLabel;
+    QLabel *protocolBadge;
+    QLabel *serverLabel;
     QLabel *autoConnectBadge;
     QLabel *tunBadge;
     QLabel *proxyBadge;
-    QLabel *detailLabel;
+    QLabel *socksPortChip;
+    QLabel *httpPortChip;
     QLabel *statusLabel;
 
     QPushButton *actionButton;

@@ -73,7 +73,9 @@ private:
     void refreshAllProfileCards();
     void refreshProfileCard(const QString &profileId);
     void refreshActiveSummary();
+    void refreshInspector();
     void refreshSelectionDependentActions();
+    void copyInspectorEndpoint(bool isSocks);
 
     void showNotification(
         const QString &title,
@@ -130,6 +132,10 @@ private:
     QWidget *emptyStateWidget = nullptr;
     QList<LogRecord> logEntries;
     bool quittingInProgress = false;
+    quint64 socksCopyToken = 0;
+    quint64 httpCopyToken = 0;
+    bool socksEndpointCopied = false;
+    bool httpEndpointCopied = false;
 
     QPointer<SettingWindow> settingWindow;
 };

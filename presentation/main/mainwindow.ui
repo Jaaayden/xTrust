@@ -6,14 +6,14 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>940</width>
-    <height>620</height>
+    <width>1000</width>
+    <height>660</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>740</width>
-    <height>460</height>
+    <width>820</width>
+    <height>520</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -22,37 +22,37 @@
   <widget class="QWidget" name="centralWidget">
    <layout class="QVBoxLayout" name="pageLayout">
     <property name="spacing">
-     <number>12</number>
+     <number>14</number>
     </property>
     <property name="leftMargin">
-     <number>16</number>
+     <number>18</number>
     </property>
     <property name="topMargin">
-     <number>2</number>
+     <number>8</number>
     </property>
     <property name="rightMargin">
-     <number>16</number>
+     <number>18</number>
     </property>
     <property name="bottomMargin">
-     <number>16</number>
+     <number>18</number>
     </property>
     <item>
      <layout class="QHBoxLayout" name="headerLayout">
       <property name="spacing">
-       <number>12</number>
+       <number>10</number>
       </property>
       <item>
        <widget class="QLabel" name="applicationIconLabel">
         <property name="minimumSize">
          <size>
-          <width>44</width>
-          <height>44</height>
+          <width>32</width>
+          <height>32</height>
          </size>
         </property>
         <property name="maximumSize">
          <size>
-          <width>44</width>
-          <height>44</height>
+          <width>32</width>
+          <height>32</height>
          </size>
         </property>
         <property name="pixmap">
@@ -64,52 +64,71 @@
        </widget>
       </item>
       <item>
-       <layout class="QVBoxLayout" name="brandLayout">
-        <property name="spacing">
-         <number>1</number>
+       <widget class="QLabel" name="applicationNameLabel">
+        <property name="text">
+         <string>xTrust</string>
         </property>
-        <item>
-         <layout class="QHBoxLayout" name="horizontalLayout">
-          <item>
-           <widget class="QLabel" name="applicationNameLabel">
-            <property name="text">
-             <string>xTrust</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QLabel" name="versionLabel">
-            <property name="text">
-             <string>版本 dev</string>
-            </property>
-            <property name="alignment">
-             <set>Qt::AlignmentFlag::AlignCenter</set>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="horizontalSpacer">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>40</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <widget class="QLabel" name="applicationSubtitleLabel">
-          <property name="text">
-           <string>支持多 VPN 并发连接 · aTrust 与 EasyConnect 协议</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="versionLabel">
+        <property name="text">
+         <string>版本 dev</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignmentFlag::AlignCenter</set>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QFrame" name="globalStatusPill">
+        <property name="frameShape">
+         <enum>QFrame::Shape::StyledPanel</enum>
+        </property>
+        <layout class="QHBoxLayout" name="globalStatusPillLayout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>10</number>
+         </property>
+         <property name="topMargin">
+          <number>4</number>
+         </property>
+         <property name="rightMargin">
+          <number>10</number>
+         </property>
+         <property name="bottomMargin">
+          <number>4</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="globalStatusDot">
+           <property name="minimumSize">
+            <size>
+             <width>8</width>
+             <height>8</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>8</width>
+             <height>8</height>
+            </size>
+           </property>
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="activeSummaryLabel">
+           <property name="text">
+            <string>待机中</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
       </item>
       <item>
        <spacer name="headerSpacer">
@@ -125,32 +144,31 @@
        </spacer>
       </item>
       <item>
+       <widget class="QPushButton" name="disconnectAllPushButton">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
+        <property name="toolTip">
+         <string>断开所有正在运行的 VPN 连接</string>
+        </property>
+        <property name="text">
+         <string>全部断开</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="newProfilePushButton">
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
         <property name="toolTip">
          <string>新建 VPN 配置（多配置时自动分配错开端口）</string>
         </property>
         <property name="text">
-         <string>新建配置</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="guidePushButton">
-        <property name="toolTip">
-         <string>为当前选中配置打开配置引导</string>
-        </property>
-        <property name="text">
-         <string>配置引导</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QPushButton" name="settingPushButton">
-        <property name="toolTip">
-         <string>打开当前选中配置的完整设置</string>
-        </property>
-        <property name="text">
-         <string>设置</string>
+         <string>+ 新建配置</string>
         </property>
        </widget>
       </item>
@@ -159,19 +177,19 @@
     <item>
      <layout class="QHBoxLayout" name="workspaceLayout" stretch="0,1">
       <property name="spacing">
-       <number>12</number>
+       <number>14</number>
       </property>
       <item>
        <widget class="QFrame" name="controlPanel">
         <property name="minimumSize">
          <size>
-          <width>360</width>
+          <width>350</width>
           <height>0</height>
          </size>
         </property>
         <property name="maximumSize">
          <size>
-          <width>430</width>
+          <width>400</width>
           <height>16777215</height>
          </size>
         </property>
@@ -200,25 +218,21 @@
             <number>8</number>
            </property>
            <item>
-            <layout class="QVBoxLayout" name="controlTitleLayout">
-             <property name="spacing">
-              <number>2</number>
+            <widget class="QLabel" name="connectionEyebrowLabel">
+             <property name="text">
+              <string>VPN 配置</string>
              </property>
-             <item>
-              <widget class="QLabel" name="connectionEyebrowLabel">
-               <property name="text">
-                <string>VPN 配置列表</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QLabel" name="activeSummaryLabel">
-               <property name="text">
-                <string>暂无活动连接</string>
-               </property>
-              </widget>
-             </item>
-            </layout>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="profileCountLabel">
+             <property name="text">
+              <string>0</string>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignmentFlag::AlignCenter</set>
+             </property>
+            </widget>
            </item>
            <item>
             <spacer name="controlHeaderSpacer">
@@ -233,25 +247,15 @@
              </property>
             </spacer>
            </item>
-           <item>
-            <widget class="QPushButton" name="disconnectAllPushButton">
-             <property name="enabled">
-              <bool>false</bool>
-             </property>
-             <property name="toolTip">
-              <string>断开所有正在运行的 VPN 连接</string>
-             </property>
-             <property name="text">
-              <string>全部断开</string>
-             </property>
-            </widget>
-           </item>
           </layout>
          </item>
          <item>
           <widget class="QScrollArea" name="profileScrollArea">
            <property name="frameShape">
             <enum>QFrame::Shape::NoFrame</enum>
+           </property>
+           <property name="horizontalScrollBarPolicy">
+            <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
            </property>
            <property name="widgetResizable">
             <bool>true</bool>
@@ -261,13 +265,13 @@
              <rect>
               <x>0</x>
               <y>0</y>
-              <width>330</width>
-              <height>380</height>
+              <width>320</width>
+              <height>480</height>
              </rect>
             </property>
             <layout class="QVBoxLayout" name="profileListLayout">
              <property name="spacing">
-              <number>8</number>
+              <number>10</number>
              </property>
              <property name="leftMargin">
               <number>0</number>
@@ -276,7 +280,7 @@
               <number>2</number>
              </property>
              <property name="rightMargin">
-              <number>2</number>
+              <number>4</number>
              </property>
              <property name="bottomMargin">
               <number>2</number>
@@ -302,35 +306,294 @@
        </widget>
       </item>
       <item>
-       <widget class="QFrame" name="logPanel">
-        <property name="frameShape">
-         <enum>QFrame::Shape::StyledPanel</enum>
+       <layout class="QVBoxLayout" name="rightWorkspaceLayout" stretch="0,1">
+        <property name="spacing">
+         <number>14</number>
         </property>
-        <layout class="QVBoxLayout" name="logPanelLayout">
-         <property name="spacing">
-          <number>14</number>
-         </property>
-         <property name="leftMargin">
-          <number>16</number>
-         </property>
-         <property name="topMargin">
-          <number>16</number>
-         </property>
-         <property name="rightMargin">
-          <number>16</number>
-         </property>
-         <property name="bottomMargin">
-          <number>16</number>
-         </property>
-         <item>
-          <layout class="QHBoxLayout" name="logHeaderLayout">
+        <item>
+         <widget class="QFrame" name="inspectorPanel">
+          <property name="frameShape">
+           <enum>QFrame::Shape::StyledPanel</enum>
+          </property>
+          <layout class="QVBoxLayout" name="inspectorPanelLayout">
            <property name="spacing">
-            <number>8</number>
+            <number>0</number>
+           </property>
+           <property name="leftMargin">
+            <number>16</number>
+           </property>
+           <property name="topMargin">
+            <number>14</number>
+           </property>
+           <property name="rightMargin">
+            <number>16</number>
+           </property>
+           <property name="bottomMargin">
+            <number>14</number>
            </property>
            <item>
-            <layout class="QVBoxLayout" name="logTitleLayout">
+            <widget class="QWidget" name="inspectorContentWidget">
+             <layout class="QVBoxLayout" name="inspectorContentLayout">
+              <property name="spacing">
+               <number>10</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <layout class="QHBoxLayout" name="inspectorHeaderLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="inspectorProfileNameLabel">
+                  <property name="text">
+                   <string>默认配置</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="inspectorProtocolBadge">
+                  <property name="text">
+                   <string>EasyConnect</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="inspectorStatusPill">
+                  <property name="frameShape">
+                   <enum>QFrame::Shape::StyledPanel</enum>
+                  </property>
+                  <layout class="QHBoxLayout" name="inspectorStatusPillLayout">
+                   <property name="spacing">
+                    <number>6</number>
+                   </property>
+                   <property name="leftMargin">
+                    <number>9</number>
+                   </property>
+                   <property name="topMargin">
+                    <number>3</number>
+                   </property>
+                   <property name="rightMargin">
+                    <number>9</number>
+                   </property>
+                   <property name="bottomMargin">
+                    <number>3</number>
+                   </property>
+                   <item>
+                    <widget class="QLabel" name="inspectorStatusDot">
+                     <property name="minimumSize">
+                      <size>
+                       <width>8</width>
+                       <height>8</height>
+                      </size>
+                     </property>
+                     <property name="maximumSize">
+                      <size>
+                       <width>8</width>
+                       <height>8</height>
+                      </size>
+                     </property>
+                     <property name="text">
+                      <string/>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QLabel" name="inspectorStatusLabel">
+                     <property name="text">
+                      <string>未连接</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="inspectorHeaderSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="inspectorSettingsButton">
+                  <property name="cursor">
+                   <cursorShape>PointingHandCursor</cursorShape>
+                  </property>
+                  <property name="toolTip">
+                   <string>打开当前选中配置的完整设置</string>
+                  </property>
+                  <property name="text">
+                   <string>设置</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="inspectorGuideButton">
+                  <property name="cursor">
+                   <cursorShape>PointingHandCursor</cursorShape>
+                  </property>
+                  <property name="toolTip">
+                   <string>为当前选中配置打开配置引导</string>
+                  </property>
+                  <property name="text">
+                   <string>配置引导</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="inspectorSystemProxyButton">
+                  <property name="cursor">
+                   <cursorShape>PointingHandCursor</cursorShape>
+                  </property>
+                  <property name="toolTip">
+                   <string>将全局系统代理切换为此配置或清除系统代理</string>
+                  </property>
+                  <property name="text">
+                   <string>设为系统代理</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="inspectorDetailLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="inspectorServerLabel">
+                  <property name="text">
+                   <string>未配置服务器</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="inspectorDetailSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>20</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="inspectorSocksChip">
+                  <property name="cursor">
+                   <cursorShape>PointingHandCursor</cursorShape>
+                  </property>
+                  <property name="toolTip">
+                   <string>点击复制 SOCKS5 代理地址</string>
+                  </property>
+                  <property name="text">
+                   <string>SOCKS5 127.0.0.1:11082</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="inspectorHttpChip">
+                  <property name="cursor">
+                   <cursorShape>PointingHandCursor</cursorShape>
+                  </property>
+                  <property name="toolTip">
+                   <string>点击复制 HTTP 代理地址</string>
+                  </property>
+                  <property name="text">
+                   <string>HTTP 127.0.0.1:11083</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+           </item>
+           <item>
+            <widget class="QWidget" name="inspectorEmptyWidget">
+             <layout class="QVBoxLayout" name="inspectorEmptyLayout">
+              <property name="spacing">
+               <number>4</number>
+              </property>
+              <property name="leftMargin">
+               <number>2</number>
+              </property>
+              <property name="topMargin">
+               <number>4</number>
+              </property>
+              <property name="rightMargin">
+               <number>2</number>
+              </property>
+              <property name="bottomMargin">
+               <number>4</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="inspectorEmptyTitleLabel">
+                <property name="text">
+                 <string>尚未选择配置</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="inspectorEmptyDescLabel">
+                <property name="text">
+                 <string>在左侧新建或选择一个 VPN 配置后，可在此查看连接状态、一键复制代理地址或快速切换系统代理。</string>
+                </property>
+                <property name="wordWrap">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QFrame" name="logPanel">
+          <property name="frameShape">
+           <enum>QFrame::Shape::StyledPanel</enum>
+          </property>
+          <layout class="QVBoxLayout" name="logPanelLayout">
+           <property name="spacing">
+            <number>10</number>
+           </property>
+           <property name="leftMargin">
+            <number>16</number>
+           </property>
+           <property name="topMargin">
+            <number>14</number>
+           </property>
+           <property name="rightMargin">
+            <number>16</number>
+           </property>
+           <property name="bottomMargin">
+            <number>16</number>
+           </property>
+           <item>
+            <layout class="QHBoxLayout" name="logHeaderLayout">
              <property name="spacing">
-              <number>2</number>
+              <number>8</number>
              </property>
              <item>
               <widget class="QLabel" name="logTitleLabel">
@@ -340,87 +603,89 @@
               </widget>
              </item>
              <item>
-              <widget class="QLabel" name="logSubtitleLabel">
+              <spacer name="logHeaderSpacer">
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QComboBox" name="logFilterComboBox">
+               <property name="minimumSize">
+                <size>
+                 <width>125</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="toolTip">
+                <string>按配置筛选显示的运行日志</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="openLogPushButton">
+               <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+               </property>
+               <property name="toolTip">
+                <string>在系统中打开完整日志文件</string>
+               </property>
                <property name="text">
-                <string>连接过程与诊断信息</string>
+                <string>打开文件</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="copyLogPushButton">
+               <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+               </property>
+               <property name="toolTip">
+                <string>复制日志到剪贴板</string>
+               </property>
+               <property name="text">
+                <string>复制</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="clearLogPushButton">
+               <property name="cursor">
+                <cursorShape>PointingHandCursor</cursorShape>
+               </property>
+               <property name="toolTip">
+                <string>清空窗口中的日志</string>
+               </property>
+               <property name="text">
+                <string>清空</string>
                </property>
               </widget>
              </item>
             </layout>
            </item>
            <item>
-            <spacer name="logHeaderSpacer">
-             <property name="orientation">
-              <enum>Qt::Orientation::Horizontal</enum>
+            <widget class="QPlainTextEdit" name="logPlainTextEdit">
+             <property name="readOnly">
+              <bool>true</bool>
              </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
+             <property name="maximumBlockCount">
+              <number>1500</number>
              </property>
-            </spacer>
-           </item>
-           <item>
-            <widget class="QComboBox" name="logFilterComboBox">
-             <property name="minimumSize">
-              <size>
-               <width>110</width>
-               <height>0</height>
-              </size>
-             </property>
-             <property name="toolTip">
-              <string>按配置筛选显示的运行日志</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QPushButton" name="openLogPushButton">
-             <property name="toolTip">
-              <string>在系统中打开完整日志文件</string>
-             </property>
-             <property name="text">
-              <string>打开日志文件</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QPushButton" name="copyLogPushButton">
-             <property name="toolTip">
-              <string>复制日志到剪贴板</string>
-             </property>
-             <property name="text">
-              <string>复制</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <widget class="QPushButton" name="clearLogPushButton">
-             <property name="toolTip">
-              <string>清空窗口中的日志</string>
-             </property>
-             <property name="text">
-              <string>清空</string>
+             <property name="placeholderText">
+              <string>连接日志将在这里显示</string>
              </property>
             </widget>
            </item>
           </layout>
-         </item>
-         <item>
-          <widget class="QPlainTextEdit" name="logPlainTextEdit">
-           <property name="readOnly">
-            <bool>true</bool>
-           </property>
-           <property name="maximumBlockCount">
-            <number>1500</number>
-           </property>
-           <property name="placeholderText">
-            <string>连接日志将在这里显示</string>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </widget>
+         </widget>
+        </item>
+       </layout>
       </item>
      </layout>
     </item>
@@ -431,7 +696,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>940</width>
+     <width>1000</width>
      <height>21</height>
     </rect>
    </property>
@@ -546,9 +811,12 @@
  </widget>
  <tabstops>
   <tabstop>newProfilePushButton</tabstop>
-  <tabstop>guidePushButton</tabstop>
-  <tabstop>settingPushButton</tabstop>
   <tabstop>disconnectAllPushButton</tabstop>
+  <tabstop>inspectorSettingsButton</tabstop>
+  <tabstop>inspectorGuideButton</tabstop>
+  <tabstop>inspectorSystemProxyButton</tabstop>
+  <tabstop>inspectorSocksChip</tabstop>
+  <tabstop>inspectorHttpChip</tabstop>
   <tabstop>logFilterComboBox</tabstop>
   <tabstop>openLogPushButton</tabstop>
   <tabstop>copyLogPushButton</tabstop>

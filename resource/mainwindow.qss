@@ -7,65 +7,83 @@ QComboBox {
 }
 
 QMenuBar {
-    padding: 3px 10px;
+    padding: 4px 12px;
 }
 
 QMenuBar::item {
     background: transparent;
-    border-radius: 4px;
+    border-radius: 6px;
     padding: 5px 10px;
 }
 
 QMenu {
     border-width: 1px;
     border-style: solid;
+    border-radius: 10px;
     padding: 6px;
 }
 
 QMenu::item {
-    border-radius: 4px;
-    padding: 7px 24px 7px 10px;
+    border-radius: 6px;
+    padding: 6px 24px 6px 10px;
 }
 
+QMenu::separator {
+    height: 1px;
+    margin: 4px 8px;
+}
+
+/* Header */
 #applicationNameLabel {
-    font-size: 21px;
-    font-weight: 600;
-}
-
-#applicationSubtitleLabel,
-#logSubtitleLabel,
-#logHintLabel,
-#supportLabel {
-    font-size: 12px;
+    font-size: 19px;
+    font-weight: 700;
 }
 
 #versionLabel {
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 600;
-    margin-left: 6px;
-    padding: 4px 6px;
-}
-
-#controlPanel,
-#logPanel {
     border-width: 1px;
     border-style: solid;
-    border-radius: 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
 }
 
-#connectionEyebrowLabel {
-    font-size: 15px;
-    font-weight: 600;
+#globalStatusPill {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 999px;
+}
+
+#globalStatusDot {
+    border-radius: 4px;
 }
 
 #activeSummaryLabel {
     font-size: 12px;
+    font-weight: 600;
 }
 
+/* Panels */
+#controlPanel,
+#inspectorPanel,
+#logPanel {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+}
+
+#connectionEyebrowLabel,
 #logTitleLabel {
-    font-size: 17px;
+    font-size: 14px;
     font-weight: 600;
+}
+
+#profileCountLabel {
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 20px;
+    padding: 2px 7px;
 }
 
 #profileScrollArea,
@@ -73,16 +91,55 @@ QMenu::item {
     background: transparent;
 }
 
+/* Profile Cards */
 #profileCard {
     border-width: 1px;
     border-style: solid;
-    border-radius: 7px;
+    border-radius: 12px;
 }
 
+#profileCardStatusDot {
+    border-radius: 4px;
+}
+
+#profileCardNameLabel {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#profileProtocolBadge,
+#profileBadgeLabel,
+#profileBadgeAccentLabel {
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 8px;
+}
+
+#profileCardServerLabel {
+    font-size: 12px;
+}
+
+#profilePortChip {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 999px;
+    font-family: "SF Mono", "Menlo", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+}
+
+#profileCardStatusLabel {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Empty State */
 #emptyProfileState {
     border-width: 1px;
     border-style: dashed;
-    border-radius: 7px;
+    border-radius: 12px;
 }
 
 #emptyProfileTitleLabel {
@@ -94,69 +151,144 @@ QMenu::item {
     font-size: 12px;
 }
 
-QPushButton#emptyProfileCreateButton {
-    min-height: 32px;
+/* Selected Profile Inspector */
+#inspectorProfileNameLabel {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+#inspectorProtocolBadge {
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 9px;
+}
+
+#inspectorStatusPill {
     border-width: 1px;
     border-style: solid;
-    border-radius: 5px;
-    font-size: 12px;
+    border-radius: 999px;
+}
+
+#inspectorStatusDot {
+    border-radius: 4px;
+}
+
+#inspectorStatusLabel {
+    font-size: 11px;
     font-weight: 600;
-    padding: 0 16px;
 }
 
-#profileCardStatusDot {
-    border-radius: 5px;
+#inspectorServerLabel {
+    font-size: 12px;
 }
 
-#profileCardNameLabel {
+#inspectorEmptyTitleLabel {
     font-size: 14px;
     font-weight: 600;
 }
 
-#profileCardDetailLabel,
-#profileCardStatusLabel {
+#inspectorEmptyDescLabel {
     font-size: 12px;
 }
 
-#profileBadgeLabel,
-#profileBadgeAccentLabel {
-    border-radius: 4px;
-    font-size: 10px;
+/* Buttons & Inputs */
+QPushButton#newProfilePushButton,
+QPushButton#disconnectAllPushButton,
+QPushButton#emptyProfileCreateButton {
+    min-height: 32px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 12px;
     font-weight: 600;
-    padding: 2px 5px;
+    padding: 0 14px;
 }
 
-QPushButton#newProfilePushButton,
-QPushButton#guidePushButton,
-QPushButton#settingPushButton,
-QPushButton#disconnectAllPushButton,
+QPushButton#inspectorSettingsButton,
+QPushButton#inspectorGuideButton,
+QPushButton#inspectorSystemProxyButton {
+    min-height: 30px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0 11px;
+}
+
+QPushButton#inspectorSocksChip,
+QPushButton#inspectorHttpChip {
+    min-height: 26px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 999px;
+    font-family: "SF Mono", "Menlo", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 11px;
+}
+
 QPushButton#openLogPushButton,
 QPushButton#copyLogPushButton,
 QPushButton#clearLogPushButton,
 QComboBox#logFilterComboBox {
-    min-height: 32px;
+    min-height: 30px;
     border-width: 1px;
     border-style: solid;
-    border-radius: 5px;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 0 12px;
-}
-
-QPushButton#profileCardActionButton,
-QPushButton#profileCardSecondaryButton,
-QToolButton#profileCardMoreButton {
-    min-height: 28px;
-    border-width: 1px;
-    border-style: solid;
-    border-radius: 5px;
+    border-radius: 8px;
     font-size: 12px;
     font-weight: 500;
     padding: 0 10px;
 }
 
+QComboBox#logFilterComboBox {
+    padding-right: 24px;
+}
+
+QComboBox#logFilterComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+
+QComboBox#logFilterComboBox QAbstractItemView {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    padding: 4px;
+    outline: none;
+}
+
+QPushButton#profileCardActionButton {
+    min-height: 26px;
+    min-width: 52px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 12px;
+}
+
+QPushButton#profileCardSecondaryButton {
+    min-height: 24px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 9px;
+}
+
 QToolButton#profileCardMoreButton {
-    padding: 0 7px;
+    min-height: 26px;
+    min-width: 26px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 5px;
 }
 
 QToolButton#profileCardMoreButton::menu-indicator {
@@ -164,40 +296,26 @@ QToolButton#profileCardMoreButton::menu-indicator {
     width: 0px;
 }
 
-QPushButton#profileCardActionButton {
-    font-weight: 600;
-    min-width: 48px;
-}
-
-QPushButton#newProfilePushButton:focus,
-QPushButton#guidePushButton:focus,
-QPushButton#settingPushButton:focus,
-QPushButton#disconnectAllPushButton:focus,
-QPushButton#openLogPushButton:focus,
-QPushButton#copyLogPushButton:focus,
-QPushButton#clearLogPushButton:focus,
-QPushButton#profileCardActionButton:focus,
-QPushButton#profileCardSecondaryButton:focus,
-QToolButton#profileCardMoreButton:focus {
-    border-width: 2px;
-}
-
+/* Log Console */
 #logPlainTextEdit {
     border-width: 1px;
     border-style: solid;
-    border-radius: 5px;
-    padding: 8px;
+    border-radius: 8px;
+    font-family: "SF Mono", "Menlo", "Consolas", monospace;
+    font-size: 12px;
+    padding: 10px 12px;
 }
 
+/* Thin Rounded Scrollbars */
 QScrollBar:vertical {
     background: transparent;
-    margin: 4px 2px;
-    width: 10px;
+    margin: 4px 1px;
+    width: 8px;
 }
 
 QScrollBar::handle:vertical {
     border-radius: 4px;
-    min-height: 30px;
+    min-height: 28px;
 }
 
 QScrollBar::add-line:vertical,
@@ -206,4 +324,23 @@ QScrollBar::add-page:vertical,
 QScrollBar::sub-page:vertical {
     background: transparent;
     height: 0;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    margin: 1px 4px;
+    height: 8px;
+}
+
+QScrollBar::handle:horizontal {
+    border-radius: 4px;
+    min-width: 28px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: transparent;
+    width: 0;
 }
