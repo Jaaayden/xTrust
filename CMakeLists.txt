@@ -71,6 +71,7 @@ set(SOURCE_FILES
     infrastructure/coreprocess/zjuconnectprocess.cpp
     infrastructure/network/socks5healthproxy.cpp
     presentation/presentationhelpers.cpp
+    presentation/platform/windowshortcutfilter.cpp
     presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
     presentation/dialogs/settingwindow/settingwindow.cpp
     presentation/dialogs/loginwindow/loginwindow.cpp
@@ -92,6 +93,10 @@ if (WIN32)
 
     enable_language("RC")
 
+    list(APPEND SOURCE_FILES
+        infrastructure/platform/macappintegration_stub.cpp
+    )
+
     add_executable(${PROJECT_NAME} WIN32
         ${SOURCE_FILES}
         ${CMAKE_CURRENT_SOURCE_DIR}/resource/icon.rc
@@ -103,9 +108,11 @@ elseif(APPLE)
     enable_language(OBJCXX)
 
     list(APPEND SOURCE_FILES
+        infrastructure/platform/macappintegration_mac.mm
         presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
     )
     set_source_files_properties(
+        infrastructure/platform/macappintegration_mac.mm
         presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
         PROPERTIES COMPILE_FLAGS "-fobjc-arc"
     )
@@ -124,6 +131,10 @@ elseif(APPLE)
     set_target_properties(${PROJECT_NAME}
         PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resource/Info.plist")
 else()
+    list(APPEND SOURCE_FILES
+        infrastructure/platform/macappintegration_stub.cpp
+    )
+
     add_executable(${PROJECT_NAME}
         ${SOURCE_FILES}
     )
@@ -356,10 +367,21 @@ if(BUILD_TESTING)
     if(APPLE)
         target_link_libraries(authdialogcoordinator_test "-framework WebKit" "-framework Cocoa")
     else()
-        target_link_libraries(authdialogcoordinator_test Qt::WebEngineWidgets)
+        target_link_libraries(authdialogcoordinator_test Qt::WebEngineWidgets Qt::WebChannel)
     endif()
     add_test(NAME authdialogcoordinator_test COMMAND authdialogcoordinator_test)
     set_tests_properties(authdialogcoordinator_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(windowshortcutfilter_test
+        tests/windowshortcutfilter_test.cpp
+        presentation/platform/windowshortcutfilter.cpp
+    )
+    target_include_directories(windowshortcutfilter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(windowshortcutfilter_test Qt::Core Qt::Gui Qt::Widgets)
+    add_test(NAME windowshortcutfilter_test COMMAND windowshortcutfilter_test)
+    set_tests_properties(windowshortcutfilter_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

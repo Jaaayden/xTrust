@@ -214,6 +214,32 @@ void ProfileManager::setSilentStartEnabled(bool enabled) const
     state.sync();
 }
 
+bool ProfileManager::showTrayIconEnabled() const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    return state.value("Global/ShowTrayIcon", true).toBool();
+}
+
+void ProfileManager::setShowTrayIconEnabled(bool enabled) const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    state.setValue("Global/ShowTrayIcon", enabled);
+    state.sync();
+}
+
+bool ProfileManager::showDockIconEnabled() const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    return state.value("Global/ShowDockIcon", true).toBool();
+}
+
+void ProfileManager::setShowDockIconEnabled(bool enabled) const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    state.setValue("Global/ShowDockIcon", enabled);
+    state.sync();
+}
+
 void ProfileManager::migrateLegacyAppConfig(const QString &legacyRootPath) const
 {
     if (legacyRootPath.isEmpty())

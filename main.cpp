@@ -11,6 +11,7 @@
 #include "infrastructure/logging/applicationlogfile.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include "presentation/main/mainwindow.h"
+#include "presentation/platform/windowshortcutfilter.h"
 
 #ifndef PROJ_VER
 #define PROJ_VER "unknown"
@@ -53,6 +54,24 @@ int main(int argc, char *argv[])
 
     MainWindow mainWindow(&applicationLogger, &applicationLogFile);
 
+    WindowShortcutFilter shortcutFilter(
+        [&mainWindow]()
+        {
+            if (mainWindow.shouldRestoreOnAppActivate())
+            {
+                mainWindow.showAndActivate();
+            }
+        },
+        &app
+    );
+    app.installEventFilter(&shortcutFilter);
+
+    QObject::connect(
+        &app,
+        &SingleApplication::instanceStarted,
+        &mainWindow,
+        &MainWindow::showAndActivate
+    );
     QObject::connect(&app, &SingleApplication::aboutToQuit, &mainWindow, &MainWindow::cleanUpWhenQuit);
 
     return QApplication::exec();

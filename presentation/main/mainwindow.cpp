@@ -10,10 +10,15 @@
 #include <QFrame>
 #include <QGuiApplication>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QLabel>
 #include <QMargins>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStyle>
 #include <QStyleHints>
 #include <QSysInfo>
@@ -29,6 +34,8 @@
 #include "application/settingsmigrator.h"
 #include "infrastructure/coreprocess/devicetrust.h"
 #include "infrastructure/logging/applicationlogfile.h"
+#include "infrastructure/platform/macappintegration.h"
+#include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include "infrastructure/update/updatechecker.h"
 #include "presentation/coordinators/connectionuicontroller.h"
@@ -159,6 +166,61 @@ void openUpdatePrompt(
     dialog->raise();
     dialog->activateWindow();
 }
+
+void assignMenuShortcut(
+    QAction *action,
+    const QKeySequence &preferred,
+    const QKeySequence &fallback = {}
+)
+{
+    if (action == nullptr)
+    {
+        return;
+    }
+
+    const QKeySequence sequence = !preferred.isEmpty() ? preferred : fallback;
+    if (!sequence.isEmpty())
+    {
+        action->setShortcut(sequence);
+    }
+}
+
+#ifdef Q_OS_MACOS
+QPixmap renderMacTemplatePixmap(int logicalSize, qreal dpr)
+{
+    const int pixelSize = qRound(logicalSize * dpr);
+    QPixmap pixmap(pixelSize, pixelSize);
+    pixmap.setDevicePixelRatio(dpr);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    const qreal s = static_cast<qreal>(logicalSize);
+    auto drawBar = [&](qreal x1, qreal y1, qreal x2, qreal y2, qreal width)
+    {
+        QPen pen(Qt::black, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        painter.setPen(pen);
+        painter.drawLine(QPointF(x1 * s, y1 * s), QPointF(x2 * s, y2 * s));
+    };
+
+    // Three parallel diagonal rounded ribbons mirroring the xTrust app icon
+    drawBar(0.20, 0.45, 0.50, 0.16, 0.14 * s);
+    drawBar(0.24, 0.72, 0.76, 0.22, 0.15 * s);
+    drawBar(0.50, 0.84, 0.80, 0.55, 0.14 * s);
+
+    return pixmap;
+}
+
+QIcon createMacMenuBarIcon()
+{
+    QIcon icon;
+    icon.addPixmap(renderMacTemplatePixmap(18, 1.0));
+    icon.addPixmap(renderMacTemplatePixmap(18, 2.0));
+    icon.setIsMask(true);
+    return icon;
+}
+#endif
 }
 
 MainWindow::MainWindow(
@@ -292,8 +354,12 @@ MainWindow::MainWindow(
     )));
     ui->applicationNameLabel->setText(QApplication::applicationDisplayName());
 
+    allowActivateRestore = !profileService->silentStartEnabled();
     setupTrayIcon();
     setupProfileMenu();
+    setupWindowMenu();
+    setupShortcutsAndMenus();
+    applyAppearancePreferences(false);
     refreshLogFilterCombo();
     rebuildProfileCards();
     updateVersionInfo();
@@ -480,24 +546,65 @@ MainWindow::MainWindow(
             );
         }
     }
+    else
+    {
+        QTimer::singleShot(1500, this, [this]()
+        {
+            allowActivateRestore = true;
+        });
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
+    if (quittingInProgress)
+    {
+        event->accept();
+        return;
+    }
+
+    if (shouldKeepRunningInBackground())
     {
         event->ignore();
         hide();
-        showNotification(
-            "xTrust",
-            "仍有 VPN 连接在后台运行，程序已最小化到系统托盘，单击图标可恢复窗口。",
-            QSystemTrayIcon::MessageIcon::Information
-        );
+        if (!hasShownBackgroundHideNotice
+            && connectionManager != nullptr
+            && connectionManager->hasAnyActiveSession()
+            && trayIcon != nullptr
+            && trayIcon->isVisible())
+        {
+            hasShownBackgroundHideNotice = true;
+            showNotification(
+                "xTrust",
+                "仍有 VPN 连接在后台运行，可从顶部菜单栏 / 系统托盘重新打开窗口。",
+                QSystemTrayIcon::MessageIcon::Information
+            );
+        }
+        return;
     }
-    else
+
+    if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
     {
-        event->accept();
+        QMessageBox confirmBox(this);
+        confirmBox.setWindowTitle(QStringLiteral("确认退出"));
+        confirmBox.setText(QStringLiteral("当前仍有 VPN 连接在运行，且已关闭托盘图标。"));
+        confirmBox.setInformativeText(QStringLiteral("关闭窗口将断开所有连接并退出 xTrust，是否继续？"));
+        QPushButton *quitButton =
+            confirmBox.addButton(QStringLiteral("断开并退出"), QMessageBox::AcceptRole);
+        confirmBox.addButton(QStringLiteral("取消"), QMessageBox::RejectRole);
+        confirmBox.setDefaultButton(quitButton);
+        confirmBox.exec();
+
+        event->ignore();
+        if (confirmBox.clickedButton() == quitButton)
+        {
+            gracefullyQuit();
+        }
+        return;
     }
+
+    event->accept();
+    gracefullyQuit();
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -508,19 +615,38 @@ void MainWindow::changeEvent(QEvent *event)
         if (windowState().testFlag(Qt::WindowMinimized)
             && !(stateChangeEvent->oldState() & Qt::WindowMinimized))
         {
-            event->ignore();
-            hide();
-            showNotification(
-                "xTrust",
-                "程序已最小化到系统托盘，单击图标可恢复窗口。",
-                QSystemTrayIcon::MessageIcon::Information
-            );
+#ifdef Q_OS_MACOS
+            const ProfileManager profileManager;
+            if (!profileManager.showDockIconEnabled())
+            {
+                event->ignore();
+                setWindowState(windowState() & ~Qt::WindowMinimized);
+                hide();
+                return;
+            }
+#else
+            if (ProfileManager().showTrayIconEnabled())
+            {
+                event->ignore();
+                hide();
+                if (!hasShownBackgroundHideNotice
+                    && trayIcon != nullptr
+                    && trayIcon->isVisible())
+                {
+                    hasShownBackgroundHideNotice = true;
+                    showNotification(
+                        "xTrust",
+                        "程序已最小化到系统托盘，单击图标可恢复窗口。",
+                        QSystemTrayIcon::MessageIcon::Information
+                    );
+                }
+                return;
+            }
+#endif
         }
     }
-    else
-    {
-        event->accept();
-    }
+
+    QMainWindow::changeEvent(event);
 }
 
 void MainWindow::clearLog()
@@ -1041,16 +1167,33 @@ void MainWindow::refreshSelectionDependentActions()
     {
         deleteProfileAction->setEnabled(selectedIsManaged);
     }
+    if (toggleSelectedProfileAction != nullptr)
+    {
+        toggleSelectedProfileAction->setEnabled(hasSelected);
+        toggleSelectedProfileAction->setText(
+            selectedActive ? QStringLiteral("断开当前配置") : QStringLiteral("连接当前配置")
+        );
+    }
+    if (disconnectAllAction != nullptr)
+    {
+        disconnectAllAction->setEnabled(
+            connectionManager != nullptr && connectionManager->hasAnyActiveSession()
+        );
+    }
 }
 
 void MainWindow::setupTrayIcon()
 {
     trayIcon = new QSystemTrayIcon(this);
+#ifdef Q_OS_MACOS
+    trayIcon->setIcon(createMacMenuBarIcon());
+#else
     trayIcon->setIcon(
         QIcon(QPixmap(":/resource/icon.png").scaled(
             512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
         ))
     );
+#endif
     trayIcon->setToolTip(QApplication::applicationName());
     connect(trayIcon, &QSystemTrayIcon::activated, this, [&](QSystemTrayIcon::ActivationReason reason)
     {
@@ -1059,12 +1202,7 @@ void MainWindow::setupTrayIcon()
         case QSystemTrayIcon::Context:
             break;
         default:
-            if (isHidden())
-            {
-                show();
-            }
-            setWindowState(Qt::WindowState::WindowActive);
-            setFocus();
+            showAndActivate();
             break;
         }
     });
@@ -1072,7 +1210,6 @@ void MainWindow::setupTrayIcon()
     trayMenu = new QMenu(this);
     trayIcon->setContextMenu(trayMenu);
     refreshTrayMenu();
-    trayIcon->show();
 }
 
 void MainWindow::refreshTrayMenu()
@@ -1123,11 +1260,16 @@ void MainWindow::refreshTrayMenu()
 
     trayMenu->addSeparator();
     trayShowAction = trayMenu->addAction(QStringLiteral("显示主界面"));
-    connect(trayShowAction, &QAction::triggered, this, [this]()
+    connect(trayShowAction, &QAction::triggered, this, &MainWindow::showAndActivate);
+
+    traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
+    connect(traySettingsAction, &QAction::triggered, this, [this]()
     {
-        show();
-        setWindowState(Qt::WindowState::WindowActive);
-        setFocus();
+        showAndActivate();
+        if (!selectedProfileId.isEmpty())
+        {
+            openSettingsForProfile(selectedProfileId);
+        }
     });
 
     trayCloseAction = trayMenu->addAction(
@@ -1138,6 +1280,10 @@ void MainWindow::refreshTrayMenu()
 
 void MainWindow::setupProfileMenu()
 {
+    ui->profileMenu->addSeparator();
+    toggleSelectedProfileAction = ui->profileMenu->addAction(QStringLiteral("连接当前配置"));
+    disconnectAllAction = ui->profileMenu->addAction(QStringLiteral("全部断开"));
+    clearLogAction = ui->profileMenu->addAction(QStringLiteral("清空日志"));
     ui->profileMenu->addSeparator();
     newProfileAction = ui->profileMenu->addAction("新建配置");
     renameProfileAction = ui->profileMenu->addAction("重命名当前选中配置");
@@ -1150,6 +1296,22 @@ void MainWindow::setupProfileMenu()
         this,
         [this]() { openConfigurationGuideForProfile(selectedProfileId); }
     );
+    connect(toggleSelectedProfileAction, &QAction::triggered, this, [this]()
+    {
+        if (!selectedProfileId.isEmpty())
+        {
+            connectionUiController->toggleProfile(selectedProfileId);
+        }
+    });
+    connect(disconnectAllAction, &QAction::triggered, this, [this]()
+    {
+        connectionUiController->disconnectAll();
+    });
+    connect(clearLogAction, &QAction::triggered, this, [this]()
+    {
+        logEntries.clear();
+        ui->logPlainTextEdit->clear();
+    });
     connect(newProfileAction, &QAction::triggered, this, &MainWindow::createProfile);
     connect(renameProfileAction, &QAction::triggered, this,
             [this]() { renameProfile(selectedProfileId); });
@@ -1161,28 +1323,12 @@ void MainWindow::setupProfileMenu()
 
 void MainWindow::refreshProfileMenu()
 {
-    const QList<QAction *> actions = ui->profileMenu->actions();
-    bool remove = false;
-    for (QAction *action : actions)
+    for (QAction *action : profileSelectActions)
     {
-        if (action == ui->configurationGuideAction
-            || action == newProfileAction
-            || action == renameProfileAction
-            || action == deleteProfileAction)
-        {
-            continue;
-        }
-        if (action->isSeparator())
-        {
-            remove = true;
-            continue;
-        }
-        if (remove)
-        {
-            ui->profileMenu->removeAction(action);
-            delete action;
-        }
+        ui->profileMenu->removeAction(action);
+        delete action;
     }
+    profileSelectActions.clear();
 
     auto *selectGroup = new QActionGroup(ui->profileMenu);
     selectGroup->setExclusive(true);
@@ -1192,6 +1338,7 @@ void MainWindow::refreshProfileMenu()
     {
         QAction *emptyAction = ui->profileMenu->addAction(QStringLiteral("暂无配置"));
         emptyAction->setEnabled(false);
+        profileSelectActions.append(emptyAction);
     }
     for (const QString &profileId : allIds)
     {
@@ -1206,9 +1353,203 @@ void MainWindow::refreshProfileMenu()
         {
             selectProfile(profileId);
         });
+        profileSelectActions.append(action);
     }
 
     refreshSelectionDependentActions();
+}
+
+void MainWindow::setupWindowMenu()
+{
+    minimizeWindowAction = ui->windowMenu->addAction(QStringLiteral("最小化"));
+    connect(minimizeWindowAction, &QAction::triggered, this, [this]()
+    {
+        QWidget *active = QApplication::activeWindow();
+        QWidget *target = active != nullptr ? active : this;
+#ifdef Q_OS_MACOS
+        if (target == this && !ProfileManager().showDockIconEnabled())
+        {
+            hide();
+            return;
+        }
+#endif
+        target->showMinimized();
+    });
+
+    ui->windowMenu->addSeparator();
+
+#ifdef Q_OS_MACOS
+    toggleTrayIconAction = ui->windowMenu->addAction(QStringLiteral("在菜单栏显示图标"));
+#else
+    toggleTrayIconAction = ui->windowMenu->addAction(QStringLiteral("在系统托盘显示图标"));
+#endif
+    toggleTrayIconAction->setCheckable(true);
+    connect(toggleTrayIconAction, &QAction::toggled, this, [this](bool checked)
+    {
+        const ProfileManager profileManager;
+        bool nextTray = checked;
+#ifdef Q_OS_MACOS
+        if (!nextTray && !profileManager.showDockIconEnabled())
+        {
+            profileManager.setShowDockIconEnabled(true);
+        }
+#endif
+        profileManager.setShowTrayIconEnabled(nextTray);
+        applyAppearancePreferences(true);
+    });
+
+#ifdef Q_OS_MACOS
+    toggleDockIconAction = ui->windowMenu->addAction(QStringLiteral("在 Dock 栏显示图标"));
+    toggleDockIconAction->setCheckable(true);
+    connect(toggleDockIconAction, &QAction::toggled, this, [this](bool checked)
+    {
+        const ProfileManager profileManager;
+        if (!checked && !profileManager.showTrayIconEnabled())
+        {
+            profileManager.setShowTrayIconEnabled(true);
+        }
+        profileManager.setShowDockIconEnabled(checked);
+        applyAppearancePreferences(true);
+    });
+#endif
+}
+
+void MainWindow::setupShortcutsAndMenus()
+{
+    assignMenuShortcut(ui->closeWindowAction, QKeySequence::Close, QKeySequence(Qt::CTRL | Qt::Key_W));
+    connect(ui->closeWindowAction, &QAction::triggered, this, &MainWindow::closeActiveWindow);
+
+    assignMenuShortcut(
+        ui->settingAction,
+        QKeySequence::Preferences,
+        QKeySequence(Qt::CTRL | Qt::Key_Comma)
+    );
+    assignMenuShortcut(ui->exitAction, QKeySequence::Quit, QKeySequence(Qt::CTRL | Qt::Key_Q));
+    assignMenuShortcut(ui->openLogAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
+    assignMenuShortcut(ui->checkUpdateAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U));
+    assignMenuShortcut(newProfileAction, QKeySequence::New, QKeySequence(Qt::CTRL | Qt::Key_N));
+    assignMenuShortcut(toggleSelectedProfileAction, QKeySequence(Qt::CTRL | Qt::Key_Return));
+    assignMenuShortcut(disconnectAllAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
+    assignMenuShortcut(clearLogAction, QKeySequence(Qt::CTRL | Qt::Key_K));
+    assignMenuShortcut(minimizeWindowAction, QKeySequence(Qt::CTRL | Qt::Key_M));
+}
+
+void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
+{
+    const ProfileManager profileManager;
+    bool showTrayIcon = profileManager.showTrayIconEnabled();
+    bool showDockIcon = true;
+
+#ifdef Q_OS_MACOS
+    showDockIcon = profileManager.showDockIconEnabled();
+    if (!showTrayIcon && !showDockIcon)
+    {
+        showTrayIcon = true;
+        profileManager.setShowTrayIconEnabled(true);
+    }
+#endif
+
+    if (trayIcon != nullptr)
+    {
+        trayIcon->setVisible(showTrayIcon);
+    }
+
+#ifdef Q_OS_MACOS
+    const bool keepForeground = preserveWindowFocus && isVisible();
+    MacAppIntegration::setDockIconVisible(showDockIcon, keepForeground);
+    if (keepForeground)
+    {
+        QTimer::singleShot(0, this, [this]()
+        {
+            if (isVisible())
+            {
+                raise();
+                activateWindow();
+            }
+        });
+    }
+#else
+    Q_UNUSED(preserveWindowFocus);
+    Q_UNUSED(showDockIcon);
+#endif
+
+    QApplication::setQuitOnLastWindowClosed(!shouldKeepRunningInBackground());
+
+    if (toggleTrayIconAction != nullptr)
+    {
+        const QSignalBlocker blocker(toggleTrayIconAction);
+        toggleTrayIconAction->setChecked(showTrayIcon);
+    }
+    if (toggleDockIconAction != nullptr)
+    {
+        const QSignalBlocker blocker(toggleDockIconAction);
+        toggleDockIconAction->setChecked(showDockIcon);
+    }
+}
+
+bool MainWindow::shouldKeepRunningInBackground() const
+{
+#ifdef Q_OS_MACOS
+    return true;
+#else
+    return ProfileManager().showTrayIconEnabled();
+#endif
+}
+
+void MainWindow::closeActiveWindow()
+{
+    if (QWidget *active = QApplication::activeWindow())
+    {
+        active->close();
+        return;
+    }
+    close();
+}
+
+void MainWindow::showAndActivate()
+{
+    if (quittingInProgress)
+    {
+        return;
+    }
+    allowActivateRestore = true;
+    if (isMinimized())
+    {
+        setWindowState(windowState() & ~Qt::WindowMinimized);
+    }
+    show();
+    raise();
+    activateWindow();
+#ifdef Q_OS_MACOS
+    MacAppIntegration::activateApplication();
+#endif
+}
+
+bool MainWindow::shouldRestoreOnAppActivate() const
+{
+    if (!allowActivateRestore || quittingInProgress)
+    {
+        return false;
+    }
+#ifdef Q_OS_MACOS
+    if (!ProfileManager().showDockIconEnabled())
+    {
+        return false;
+    }
+#endif
+    for (QWidget *topWidget : QApplication::topLevelWidgets())
+    {
+        if (topWidget == nullptr || !topWidget->isVisible() || topWidget->isHidden())
+        {
+            continue;
+        }
+        const Qt::WindowType type = topWidget->windowType();
+        if (topWidget->isWindow() && type != Qt::Popup && type != Qt::ToolTip)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void MainWindow::selectProfile(const QString &profileId)
@@ -1326,6 +1667,7 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
                 refreshProfileCard(updatedId);
                 refreshTrayMenu();
                 refreshInspector();
+                applyAppearancePreferences(true);
             });
     settingWindow->show();
 }
@@ -1692,6 +2034,10 @@ void MainWindow::showNotification(
     QSystemTrayIcon::MessageIcon icon
 )
 {
+    if (trayIcon == nullptr || !trayIcon->isVisible())
+    {
+        return;
+    }
     disconnect(trayIcon, &QSystemTrayIcon::messageClicked, nullptr, nullptr);
     trayIcon->showMessage(
         title,
@@ -1700,12 +2046,10 @@ void MainWindow::showNotification(
         10000
     );
 
-    connect(trayIcon, &QSystemTrayIcon::messageClicked, this, [&]()
+    connect(trayIcon, &QSystemTrayIcon::messageClicked, this, [this]()
     {
         disconnect(trayIcon, &QSystemTrayIcon::messageClicked, nullptr, nullptr);
-
-        show();
-        setWindowState(Qt::WindowState::WindowActive);
+        showAndActivate();
     });
 }
 
@@ -1734,9 +2078,9 @@ void MainWindow::cleanUpWhenQuit()
 
 void MainWindow::gracefullyQuit()
 {
+    quittingInProgress = true;
     if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
     {
-        quittingInProgress = true;
         connectionUiController->disconnectAll();
     }
     else

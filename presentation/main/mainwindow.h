@@ -42,6 +42,10 @@ public:
 
 public slots:
     void cleanUpWhenQuit();
+    void showAndActivate();
+
+public:
+    bool shouldRestoreOnAppActivate() const;
 
 protected:
     void closeEvent(QCloseEvent *e) override;
@@ -88,6 +92,11 @@ private:
     void refreshTrayMenu();
     void setupProfileMenu();
     void refreshProfileMenu();
+    void setupWindowMenu();
+    void setupShortcutsAndMenus();
+    void applyAppearancePreferences(bool preserveWindowFocus);
+    bool shouldKeepRunningInBackground() const;
+    void closeActiveWindow();
 
     void selectProfile(const QString &profileId);
     void createProfile();
@@ -112,10 +121,18 @@ private:
     QMenu *trayMenu = nullptr;
     QAction *trayDisconnectAllAction = nullptr;
     QAction *trayShowAction = nullptr;
+    QAction *traySettingsAction = nullptr;
     QAction *trayCloseAction = nullptr;
+    QAction *toggleSelectedProfileAction = nullptr;
+    QAction *disconnectAllAction = nullptr;
+    QAction *clearLogAction = nullptr;
     QAction *newProfileAction = nullptr;
     QAction *renameProfileAction = nullptr;
     QAction *deleteProfileAction = nullptr;
+    QAction *minimizeWindowAction = nullptr;
+    QAction *toggleTrayIconAction = nullptr;
+    QAction *toggleDockIconAction = nullptr;
+    QList<QAction *> profileSelectActions;
 
     ConnectionManager *connectionManager = nullptr;
     SystemProxySession *systemProxySession = nullptr;
@@ -132,6 +149,8 @@ private:
     QWidget *emptyStateWidget = nullptr;
     QList<LogRecord> logEntries;
     bool quittingInProgress = false;
+    bool allowActivateRestore = false;
+    bool hasShownBackgroundHideNotice = false;
     quint64 socksCopyToken = 0;
     quint64 httpCopyToken = 0;
     bool socksEndpointCopied = false;

@@ -232,6 +232,40 @@
            </widget>
           </item>
           <item row="9" column="0">
+           <widget class="QLabel" name="commonTabLabelShowTrayIcon">
+            <property name="text">
+             <string>在菜单栏显示图标</string>
+            </property>
+           </widget>
+          </item>
+          <item row="9" column="2">
+           <widget class="QCheckBox" name="showTrayIconCheckBox">
+            <property name="text">
+             <string/>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="10" column="0">
+           <widget class="QLabel" name="commonTabLabelShowDockIcon">
+            <property name="text">
+             <string>在 Dock 栏显示图标</string>
+            </property>
+           </widget>
+          </item>
+          <item row="10" column="2">
+           <widget class="QCheckBox" name="showDockIconCheckBox">
+            <property name="text">
+             <string/>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="11" column="0">
            <spacer name="horizontalSpacer_4">
             <property name="orientation">
              <enum>Qt::Orientation::Horizontal</enum>
@@ -1171,6 +1205,8 @@
  </widget>
  <tabstops>
   <tabstop>tabWidget</tabstop>
+  <tabstop>showTrayIconCheckBox</tabstop>
+  <tabstop>showDockIconCheckBox</tabstop>
   <tabstop>usernameLineEdit</tabstop>
   <tabstop>passwordLineEdit</tabstop>
   <tabstop>serverAddressLineEdit</tabstop>

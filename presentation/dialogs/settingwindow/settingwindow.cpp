@@ -2,8 +2,10 @@
 #include <QFileDialog>
 #include <QDesktopServices>
 #include <QLabel>
+#include <QKeySequence>
 #include <QMessageBox>
 #include <QHostAddress>
+#include <QShortcut>
 #include <QStandardPaths>
 
 #include "settingwindow.h"
@@ -51,7 +53,41 @@ SettingWindow::SettingWindow(
     setWindowModality(Qt::WindowModal);
     setAttribute(Qt::WA_DeleteOnClose);
 
+#ifdef Q_OS_MACOS
+    ui->commonTabLabelShowTrayIcon->setText(QStringLiteral("在菜单栏显示图标"));
+    ui->showDockIconCheckBox->setToolTip(
+        QStringLiteral("关闭后不显示 Dock 图标，关闭窗口时软件将在后台运行，可通过顶部菜单栏图标随时打开")
+    );
+    connect(ui->showDockIconCheckBox, &QCheckBox::toggled, this, [this](bool checked)
+    {
+        if (!checked && !ui->showTrayIconCheckBox->isChecked())
+        {
+            ui->showTrayIconCheckBox->setChecked(true);
+        }
+    });
+    connect(ui->showTrayIconCheckBox, &QCheckBox::toggled, this, [this](bool checked)
+    {
+        if (!checked && !ui->showDockIconCheckBox->isChecked())
+        {
+            ui->showDockIconCheckBox->setChecked(true);
+        }
+    });
+#else
+    ui->commonTabLabelShowTrayIcon->setText(QStringLiteral("在系统托盘显示图标"));
+    ui->commonTabLabelShowDockIcon->hide();
+    ui->showDockIconCheckBox->hide();
+#endif
+
     loadSettings();
+
+    auto *applyShortcut = new QShortcut(QKeySequence::Save, this);
+    connect(applyShortcut, &QShortcut::activated, this, [this]()
+    {
+        if (QPushButton *applyButton = ui->buttonBox->button(QDialogButtonBox::Apply))
+        {
+            applyButton->click();
+        }
+    });
 
     connect(ui->openLogDirectoryPushButton, &QPushButton::clicked, this, [this]()
     {
@@ -263,6 +299,16 @@ void SettingWindow::loadSettings()
     ProfileManager profileManager;
     ui->autoStartCheckBox->setChecked(profileManager.autoStartEnabled());
     ui->silentStartCheckBox->setChecked(profileManager.silentStartEnabled());
+    bool showTrayIcon = profileManager.showTrayIconEnabled();
+    const bool showDockIcon = profileManager.showDockIconEnabled();
+#ifdef Q_OS_MACOS
+    if (!showTrayIcon && !showDockIcon)
+    {
+        showTrayIcon = true;
+    }
+    ui->showDockIconCheckBox->setChecked(showDockIcon);
+#endif
+    ui->showTrayIconCheckBox->setChecked(showTrayIcon);
     ui->connectAfterStartCheckBox->setChecked(settings->value("Common/ConnectAfterStart").toBool());
     ui->checkUpdateAfterStartCheckBox->setChecked(settings->value("Common/CheckUpdateAfterStart").toBool());
     ui->autoSetProxyCheckBox->setChecked(settings->value("Common/AutoSetProxy").toBool());
@@ -365,6 +411,16 @@ void SettingWindow::applySettings()
         AutoStart::setEnabled(ui->autoStartCheckBox->isChecked());
     profileManager.setAutoStartEnabled(newAutoStart);
     profileManager.setSilentStartEnabled(ui->silentStartCheckBox->isChecked());
+    bool showTrayIcon = ui->showTrayIconCheckBox->isChecked();
+#ifdef Q_OS_MACOS
+    const bool showDockIcon = ui->showDockIconCheckBox->isChecked();
+    if (!showTrayIcon && !showDockIcon)
+    {
+        showTrayIcon = true;
+    }
+    profileManager.setShowDockIconEnabled(showDockIcon);
+#endif
+    profileManager.setShowTrayIconEnabled(showTrayIcon);
 
     settings->setValue("Credential/Username", ui->usernameLineEdit->text());
     settings->setValue("Credential/Password", QString(ui->passwordLineEdit->text().toUtf8().toBase64()));

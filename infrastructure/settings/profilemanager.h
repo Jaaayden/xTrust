@@ -45,6 +45,14 @@ public:
 
     void setSilentStartEnabled(bool enabled) const;
 
+    bool showTrayIconEnabled() const;
+
+    void setShowTrayIconEnabled(bool enabled) const;
+
+    bool showDockIconEnabled() const;
+
+    void setShowDockIconEnabled(bool enabled) const;
+
     /**
      * @brief Copies legacy app config files non-destructively when the current
      *        config root has no profiles, state.ini, or config.ini yet.

@@ -254,6 +254,45 @@ bool doesNotOverwriteExistingXTrustConfigDuringLegacyMigration()
 
     return true;
 }
+
+bool persistsTrayAndDockIconPreferencesWithTrueDefaults()
+{
+    QTemporaryDir root;
+    const QString xtrustRoot = QDir(root.path()).filePath("xTrust");
+
+    {
+        ProfileManager manager(xtrustRoot);
+        if (!manager.showTrayIconEnabled() || !manager.showDockIconEnabled())
+        {
+            qCritical() << "expected ShowTrayIcon and ShowDockIcon to default to true";
+            return false;
+        }
+        manager.setShowTrayIconEnabled(false);
+        manager.setShowDockIconEnabled(false);
+    }
+
+    {
+        ProfileManager reloaded(xtrustRoot);
+        if (reloaded.showTrayIconEnabled() || reloaded.showDockIconEnabled())
+        {
+            qCritical() << "expected updated ShowTrayIcon/ShowDockIcon preferences to persist";
+            return false;
+        }
+        reloaded.setShowTrayIconEnabled(true);
+        reloaded.setShowDockIconEnabled(true);
+    }
+
+    {
+        ProfileManager reloaded(xtrustRoot);
+        if (!reloaded.showTrayIconEnabled() || !reloaded.showDockIconEnabled())
+        {
+            qCritical() << "expected ShowTrayIcon/ShowDockIcon preferences to restore to true";
+            return false;
+        }
+    }
+
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -262,5 +301,6 @@ int main(int argc, char *argv[])
     return startsEmptyWhenFreshAndAllowsDeletingAll()
         && migratesLegacyConfigIniToManageableDefaultProfile()
         && migratesLegacyEZ4ConnectAppDirectoryNonDestructively()
-        && doesNotOverwriteExistingXTrustConfigDuringLegacyMigration() ? 0 : 1;
+        && doesNotOverwriteExistingXTrustConfigDuringLegacyMigration()
+        && persistsTrayAndDockIconPreferencesWithTrueDefaults() ? 0 : 1;
 }

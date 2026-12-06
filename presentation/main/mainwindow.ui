@@ -712,6 +712,7 @@
     <addaction name="separator"/>
     <addaction name="openLogAction"/>
     <addaction name="settingAction"/>
+    <addaction name="closeWindowAction"/>
     <addaction name="exitAction"/>
    </widget>
    <widget class="QMenu" name="profileMenu">
@@ -719,6 +720,11 @@
      <string>配置</string>
     </property>
     <addaction name="configurationGuideAction"/>
+   </widget>
+   <widget class="QMenu" name="windowMenu">
+    <property name="title">
+     <string>窗口</string>
+    </property>
    </widget>
    <widget class="QMenu" name="helpMenu">
     <property name="title">
@@ -730,6 +736,7 @@
    </widget>
    <addaction name="fileMenu"/>
    <addaction name="profileMenu"/>
+   <addaction name="windowMenu"/>
    <addaction name="helpMenu"/>
   </widget>
   <action name="aboutAction">
@@ -754,6 +761,14 @@
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::PreferencesRole</enum>
+   </property>
+  </action>
+  <action name="closeWindowAction">
+   <property name="text">
+    <string>关闭窗口</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
   <action name="configurationGuideAction">
