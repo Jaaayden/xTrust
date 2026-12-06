@@ -197,6 +197,10 @@ jobs:
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-keychain
         run: |
+          if [ -z "$MACOS_CERT_P12" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
+            echo "MACOS_CERT_P12 or MACOS_CERT_PASSWORD is not set, skipping certificate import."
+            exit 0
+          fi
           CERTIFICATE_PATH="$RUNNER_TEMP/macos_signing_certificate.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/macos-signing.keychain-db"
           echo "$MACOS_CERT_P12" | base64 --decode > "$CERTIFICATE_PATH" || echo "$MACOS_CERT_P12" | base64 -D > "$CERTIFICATE_PATH"
@@ -212,7 +216,13 @@ jobs:
         env:
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CERT_IDENTITY }}
         run: |
-          ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
+          if [ -n "$CODESIGN_IDENTITY" ]; then
+            ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
+          else
+            echo "MACOS_CERT_IDENTITY is not set, falling back to ad-hoc signing."
+            codesign --verbose --force --deep --sign - "./${{ env.TARGET_NAME }}.app"
+            codesign --verify --deep --strict "./${{ env.TARGET_NAME }}.app"
+          fi
 
       - name: Package dmg file
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
@@ -235,6 +245,10 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "Apple notarization credentials are not set, skipping notarization."
+            exit 0
+          fi
           ./scripts/macos-notarize-dmg.sh "${{ env.ARCHIVE_NAME }}.dmg"
 
       - name: Upload artifact (dmg)
@@ -302,6 +316,10 @@ jobs:
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-keychain
         run: |
+          if [ -z "$MACOS_CERT_P12" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
+            echo "MACOS_CERT_P12 or MACOS_CERT_PASSWORD is not set, skipping certificate import."
+            exit 0
+          fi
           CERTIFICATE_PATH="$RUNNER_TEMP/macos_signing_certificate.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/macos-signing.keychain-db"
           echo "$MACOS_CERT_P12" | base64 --decode > "$CERTIFICATE_PATH" || echo "$MACOS_CERT_P12" | base64 -D > "$CERTIFICATE_PATH"
@@ -317,7 +335,13 @@ jobs:
         env:
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CERT_IDENTITY }}
         run: |
-          ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
+          if [ -n "$CODESIGN_IDENTITY" ]; then
+            ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
+          else
+            echo "MACOS_CERT_IDENTITY is not set, falling back to ad-hoc signing."
+            codesign --verbose --force --deep --sign - "./${{ env.TARGET_NAME }}.app"
+            codesign --verify --deep --strict "./${{ env.TARGET_NAME }}.app"
+          fi
 
       - name: Package dmg file
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
@@ -340,6 +364,10 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "Apple notarization credentials are not set, skipping notarization."
+            exit 0
+          fi
           ./scripts/macos-notarize-dmg.sh "${{ env.ARCHIVE_NAME }}.dmg"
 
       - name: Upload artifact (dmg)
@@ -461,6 +489,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
+    permissions:
+      contents: write
     needs:
       - unit-tests
       - build-windows-x64
@@ -490,7 +520,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          gh release upload ${{ github.event.release.tag_name }} ${{ env.ARCHIVE_PREFIX }}-* SHA256SUMS.txt
+          gh release upload ${{ github.event.release.tag_name }} ${{ env.ARCHIVE_PREFIX }}-* SHA256SUMS.txt --clobber
 
       - name: Update AUR PKGBUILD
         if: ${{ !github.event.release.prerelease }}

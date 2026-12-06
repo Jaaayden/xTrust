@@ -29,7 +29,7 @@ set(QT_COMPONENTS
     Core5Compat
 )
 if(NOT APPLE)
-    list(APPEND QT_COMPONENTS WebEngineWidgets)
+    list(APPEND QT_COMPONENTS WebEngineWidgets WebChannel)
 endif()
 
 find_package(Qt6 6.5 COMPONENTS ${QT_COMPONENTS} REQUIRED)
@@ -150,7 +150,7 @@ target_link_libraries(${PROJECT_NAME}
         ${PLATFORM_LIBS}
 )
 if(NOT APPLE)
-    target_link_libraries(${PROJECT_NAME} Qt::WebEngineWidgets)
+    target_link_libraries(${PROJECT_NAME} Qt::WebEngineWidgets Qt::WebChannel)
 endif()
 
 include(CTest)
