@@ -215,6 +215,11 @@ SettingWindow::SettingWindow(
         authInfoWindow->fetchAuthInfo(ui->serverAddressLineEdit->text(), ui->serverPortSpinBox->value());
         authInfoWindow->show();
     });
+
+    connect(ui->casRadioButton, &QRadioButton::toggled, this, &SettingWindow::updateSsoAutoLoginControls);
+    connect(ui->oauth2RadioButton, &QRadioButton::toggled, this, &SettingWindow::updateSsoAutoLoginControls);
+    connect(ui->pswRadioButton, &QRadioButton::toggled, this, &SettingWindow::updateSsoAutoLoginControls);
+    connect(ui->smsCheckCodeRadioButton, &QRadioButton::toggled, this, &SettingWindow::updateSsoAutoLoginControls);
 }
 
 SettingWindow::~SettingWindow()
@@ -301,6 +306,13 @@ void SettingWindow::loadSettings()
     else
         ui->pswRadioButton->setChecked(true);
     ui->loginUrlLineEdit->setText(settings->value("ZJUConnect/LoginURL").toString());
+    ui->ssoAutoLoginCheckBox->setChecked(
+        settings->value("ZJUConnect/SsoAutoLogin", false).toBool()
+    );
+    ui->ssoSilentAutoLoginCheckBox->setChecked(
+        settings->value("ZJUConnect/SsoSilentAutoLogin", true).toBool()
+    );
+    updateSsoAutoLoginControls();
     ui->countryCodeLineEdit->setText(settings->value("ZJUConnect/PhoneCountryCode").toString());
     ui->phoneNumberLineEdit->setText(settings->value("ZJUConnect/PhoneNumber").toString());
 
@@ -410,6 +422,8 @@ void SettingWindow::applySettings()
         authType = "psw";
     settings->setValue("ZJUConnect/AuthType", authType);
     settings->setValue("ZJUConnect/LoginURL", ui->loginUrlLineEdit->text());
+    settings->setValue("ZJUConnect/SsoAutoLogin", ui->ssoAutoLoginCheckBox->isChecked());
+    settings->setValue("ZJUConnect/SsoSilentAutoLogin", ui->ssoSilentAutoLoginCheckBox->isChecked());
     settings->setValue("ZJUConnect/PhoneCountryCode", ui->countryCodeLineEdit->text());
     settings->setValue("ZJUConnect/PhoneNumber", ui->phoneNumberLineEdit->text());
 
@@ -449,6 +463,13 @@ void SettingWindow::applySettings()
     );
 
     settings->sync();
+}
+
+void SettingWindow::updateSsoAutoLoginControls()
+{
+    const bool webSso = ui->casRadioButton->isChecked() || ui->oauth2RadioButton->isChecked();
+    ui->ssoAutoLoginCheckBox->setEnabled(webSso);
+    ui->ssoSilentAutoLoginCheckBox->setEnabled(webSso);
 }
 
 bool SettingWindow::isAuthSettingChanged()

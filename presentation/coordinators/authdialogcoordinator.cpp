@@ -196,7 +196,13 @@ void AuthDialogCoordinator::cancelPendingForProfile(const QString &profileId)
     if (activeDialog && activeProfileId == profileId && activeNonModalDialog != nullptr)
     {
         suppressCancelForActive = true;
+        const bool wasVisible = activeNonModalDialog->isVisible();
         activeNonModalDialog->close();
+        if (!wasVisible && activeNonModalDialog != nullptr
+            && activeNonModalDialog->testAttribute(Qt::WA_DeleteOnClose))
+        {
+            activeNonModalDialog->deleteLater();
+        }
     }
 }
 
@@ -621,14 +627,50 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
         ssoUrl = serverUrl.resolved(QUrl(ssoUrl)).toString();
     }
 
+    const QString savedUsername =
+        profileSettings->value("Credential/Username").toString();
+    const QString savedPassword = QString::fromUtf8(QByteArray::fromBase64(
+        profileSettings->value("Credential/Password").toString().toUtf8()
+    ));
+    const bool ssoAutoLogin =
+        profileSettings->value("ZJUConnect/SsoAutoLogin", false).toBool();
+    const bool ssoSilentAutoLogin =
+        profileSettings->value("ZJUConnect/SsoSilentAutoLogin", true).toBool();
+
     qInfo().noquote() << QStringLiteral("[%1] 单点登录：%2").arg(displayName, ssoUrl);
     ssoLoginWebView = new SsoLoginWebView(parentWidget, profileId);
     ssoLoginWebView->setAttribute(Qt::WA_DeleteOnClose);
     ssoLoginWebView->setWindowTitle(titled(profileId, QStringLiteral("SSO 登录")));
     ssoLoginWebView->setCallbackServerUrl(serverUrl);
+    ssoLoginWebView->setAutoLoginConfig(
+        savedUsername,
+        savedPassword,
+        ssoAutoLogin,
+        ssoSilentAutoLogin
+    );
     ssoLoginWebView->setInitialUrl(QUrl::fromUserInput(ssoUrl));
     activeNonModalDialog = ssoLoginWebView;
 
+    connect(ssoLoginWebView, &SsoLoginWebView::credentialsCaptured, this,
+            [this, profileId](const QString &username, const QString &password)
+            {
+                if (suppressCancelForActive || username.isEmpty() || password.isEmpty())
+                {
+                    return;
+                }
+                QSettings *settings = settingsFor(profileId);
+                if (settings == nullptr)
+                {
+                    return;
+                }
+                settings->setValue("Credential/Username", username);
+                settings->setValue(
+                    "Credential/Password",
+                    QString(password.toUtf8().toBase64())
+                );
+                settings->setValue("ZJUConnect/SsoAutoLogin", true);
+                settings->sync();
+            });
     connect(ssoLoginWebView, &SsoLoginWebView::loginCompleted, this,
             [this, profileId](const QString &url)
             {
@@ -638,5 +680,5 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
                 }
             });
     connect(ssoLoginWebView, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
-    ssoLoginWebView->show();
+    ssoLoginWebView->startLogin();
 }

@@ -35,6 +35,7 @@ signals:
 private:
     void loadSettings();
     void applySettings();
+    void updateSsoAutoLoginControls();
     bool isAuthSettingChanged();
     bool shouldCheckCredential();
 

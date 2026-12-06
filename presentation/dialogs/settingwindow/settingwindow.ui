@@ -562,6 +562,30 @@
            </widget>
           </item>
           <item row="7" column="0">
+           <widget class="QLabel" name="ssoAutoLoginLabel">
+            <property name="text">
+             <string>网页认证</string>
+            </property>
+           </widget>
+          </item>
+          <item row="7" column="1" colspan="2">
+           <widget class="QCheckBox" name="ssoAutoLoginCheckBox">
+            <property name="text">
+             <string>网页认证自动登录</string>
+            </property>
+           </widget>
+          </item>
+          <item row="8" column="1" colspan="2">
+           <widget class="QCheckBox" name="ssoSilentAutoLoginCheckBox">
+            <property name="text">
+             <string>优先静默完成网页认证</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="9" column="0">
            <spacer name="horizontalSpacer">
             <property name="orientation">
              <enum>Qt::Orientation::Horizontal</enum>

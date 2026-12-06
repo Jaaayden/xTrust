@@ -37,6 +37,8 @@ void DefaultSettings::reset(QSettings &settings)
     settings.setValue("ZJUConnect/LoginDomain", "hitcas");
     settings.setValue("ZJUConnect/AuthType", "cas");
     settings.setValue("ZJUConnect/LoginURL", "");
+    settings.setValue("ZJUConnect/SsoAutoLogin", false);
+    settings.setValue("ZJUConnect/SsoSilentAutoLogin", true);
     settings.setValue("ZJUConnect/PhoneCountryCode", "86");
     settings.setValue("ZJUConnect/PhoneNumber", "");
 
