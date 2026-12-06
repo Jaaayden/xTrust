@@ -9,10 +9,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QSettings>
+#include <QTimer>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <utility>
 
 #include "presentation/dialogs/graphcaptchawindow/graphcaptchawindow.h"
 #include "presentation/dialogs/loginwindow/loginwindow.h"
@@ -21,70 +23,299 @@
 
 AuthDialogCoordinator::AuthDialogCoordinator(
     QWidget *parentWidget,
-    QSettings *settings,
+    ProfileSettingsProvider settingsProvider,
+    DisplayNameProvider displayNameProvider,
+    SessionActiveChecker sessionActiveChecker,
     QObject *parent
 )
     : QObject(parent),
       parentWidget(parentWidget),
-      settings(settings)
+      settingsProvider(std::move(settingsProvider)),
+      displayNameProvider(std::move(displayNameProvider)),
+      sessionActiveChecker(std::move(sessionActiveChecker))
 {
 }
 
-void AuthDialogCoordinator::setSettings(QSettings *newSettings)
+void AuthDialogCoordinator::setProfileSettingsProvider(ProfileSettingsProvider provider)
 {
-    settings = newSettings;
+    settingsProvider = std::move(provider);
+}
+
+void AuthDialogCoordinator::setDisplayNameProvider(DisplayNameProvider provider)
+{
+    displayNameProvider = std::move(provider);
+}
+
+void AuthDialogCoordinator::setSessionActiveChecker(SessionActiveChecker checker)
+{
+    sessionActiveChecker = std::move(checker);
+}
+
+QSettings *AuthDialogCoordinator::settingsFor(const QString &profileId) const
+{
+    return settingsProvider ? settingsProvider(profileId) : nullptr;
+}
+
+QString AuthDialogCoordinator::displayNameFor(const QString &profileId) const
+{
+    if (displayNameProvider)
+    {
+        return displayNameProvider(profileId);
+    }
+    return profileId.isEmpty() ? QStringLiteral("默认") : profileId;
+}
+
+QString AuthDialogCoordinator::titled(const QString &profileId, const QString &title) const
+{
+    return QStringLiteral("[%1] %2").arg(displayNameFor(profileId), title);
 }
 
 void AuthDialogCoordinator::requestLogin(
+    const QString &profileId,
     const QString &username,
     const QString &password
 )
 {
-    if (loginWindow != nullptr)
-    {
-        loginWindow->raise();
-        loginWindow->activateWindow();
-        return;
-    }
-
-    loginWindow = new LoginWindow(parentWidget);
-    loginWindow->setAttribute(Qt::WA_DeleteOnClose);
-    loginWindow->setDetail(username, password);
-    connect(loginWindow, &LoginWindow::login, this,
-            &AuthDialogCoordinator::loginSubmitted);
-    loginWindow->show();
+    enqueueRequest({
+        RequestKind::Login,
+        profileId,
+        username,
+        password,
+        false,
+        false
+    });
 }
 
 void AuthDialogCoordinator::requestPhoneNumber(
+    const QString &profileId,
     const QString &countryCode,
     const QString &phoneNumber
 )
 {
-    if (phoneNumberDialog != nullptr)
+    enqueueRequest({
+        RequestKind::PhoneNumber,
+        profileId,
+        countryCode,
+        phoneNumber,
+        false,
+        false
+    });
+}
+
+void AuthDialogCoordinator::requestSudoPassword(const QString &profileId)
+{
+    enqueueRequest({
+        RequestKind::SudoPassword,
+        profileId,
+        {},
+        {},
+        false,
+        true
+    });
+}
+
+void AuthDialogCoordinator::requestGraphCaptcha(
+    const QString &profileId,
+    const QString &graphFile
+)
+{
+    enqueueRequest({
+        RequestKind::GraphCaptcha,
+        profileId,
+        graphFile,
+        {},
+        false,
+        true
+    });
+}
+
+void AuthDialogCoordinator::requestSmsCode(
+    const QString &profileId,
+    bool showSkipSecondaryAuthOption
+)
+{
+    enqueueRequest({
+        RequestKind::SmsCode,
+        profileId,
+        {},
+        {},
+        showSkipSecondaryAuthOption,
+        true
+    });
+}
+
+void AuthDialogCoordinator::requestTotpCode(const QString &profileId)
+{
+    enqueueRequest({
+        RequestKind::TotpCode,
+        profileId,
+        {},
+        {},
+        false,
+        true
+    });
+}
+
+void AuthDialogCoordinator::requestRadiusCode(
+    const QString &profileId,
+    bool showSkipSecondaryAuthOption
+)
+{
+    enqueueRequest({
+        RequestKind::RadiusCode,
+        profileId,
+        {},
+        {},
+        showSkipSecondaryAuthOption,
+        true
+    });
+}
+
+void AuthDialogCoordinator::requestSsoLogin(const QString &profileId)
+{
+    enqueueRequest({
+        RequestKind::SsoLogin,
+        profileId,
+        {},
+        {},
+        false,
+        true
+    });
+}
+
+void AuthDialogCoordinator::cancelPendingForProfile(const QString &profileId)
+{
+    for (qsizetype i = pendingRequests.size() - 1; i >= 0; --i)
     {
-        phoneNumberDialog->raise();
-        phoneNumberDialog->activateWindow();
+        if (pendingRequests.at(i).profileId == profileId)
+        {
+            pendingRequests.removeAt(i);
+        }
+    }
+
+    if (activeDialog && activeProfileId == profileId && activeNonModalDialog != nullptr)
+    {
+        suppressCancelForActive = true;
+        activeNonModalDialog->close();
+    }
+}
+
+void AuthDialogCoordinator::enqueueRequest(AuthRequest request)
+{
+    pendingRequests.append(std::move(request));
+    if (!activeDialog)
+    {
+        processNextRequest();
+    }
+}
+
+void AuthDialogCoordinator::processNextRequest()
+{
+    if (activeDialog)
+    {
         return;
     }
 
+    while (!pendingRequests.isEmpty())
+    {
+        const AuthRequest request = pendingRequests.takeFirst();
+        if (request.requiresActiveSession
+            && sessionActiveChecker
+            && !sessionActiveChecker(request.profileId))
+        {
+            continue;
+        }
+
+        activeDialog = true;
+        activeProfileId = request.profileId;
+        suppressCancelForActive = false;
+
+        switch (request.kind)
+        {
+        case RequestKind::Login:
+            showLoginDialog(request);
+            return;
+        case RequestKind::PhoneNumber:
+            showPhoneNumberDialog(request);
+            return;
+        case RequestKind::SudoPassword:
+            showSudoPasswordDialog(request);
+            return;
+        case RequestKind::GraphCaptcha:
+            showGraphCaptchaDialog(request);
+            return;
+        case RequestKind::SmsCode:
+            showSmsCodeDialog(request);
+            return;
+        case RequestKind::RadiusCode:
+            showRadiusCodeDialog(request);
+            return;
+        case RequestKind::TotpCode:
+            showTotpCodeDialog(request);
+            return;
+        case RequestKind::SsoLogin:
+            showSsoLoginDialog(request);
+            return;
+        }
+    }
+}
+
+void AuthDialogCoordinator::finishActiveDialog()
+{
+    activeDialog = false;
+    activeProfileId.clear();
+    activeNonModalDialog.clear();
+    suppressCancelForActive = false;
+
+    if (!pendingRequests.isEmpty())
+    {
+        QTimer::singleShot(0, this, &AuthDialogCoordinator::processNextRequest);
+    }
+}
+
+void AuthDialogCoordinator::showLoginDialog(const AuthRequest &request)
+{
+    const QString profileId = request.profileId;
+    loginWindow = new LoginWindow(parentWidget);
+    loginWindow->setAttribute(Qt::WA_DeleteOnClose);
+    loginWindow->setWindowTitle(titled(profileId, QStringLiteral("登录")));
+    loginWindow->setDetail(request.text1, request.text2);
+    activeNonModalDialog = loginWindow;
+
+    connect(loginWindow, &LoginWindow::login, this,
+            [this, profileId](const QString &username, const QString &password, bool saveDetails)
+            {
+                emit loginSubmitted(profileId, username, password, saveDetails);
+            });
+    connect(loginWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
+    loginWindow->show();
+}
+
+void AuthDialogCoordinator::showPhoneNumberDialog(const AuthRequest &request)
+{
+    const QString profileId = request.profileId;
     auto *dialog = new QDialog(parentWidget);
     phoneNumberDialog = dialog;
+    activeNonModalDialog = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowModality(Qt::WindowModal);
-    dialog->setWindowTitle("短信验证");
+    dialog->setWindowTitle(titled(profileId, QStringLiteral("短信验证")));
 
     auto *layout = new QVBoxLayout(dialog);
-    layout->addWidget(new QLabel("请输入接收验证码的手机号码：", dialog));
+    layout->addWidget(new QLabel(
+        QStringLiteral("请输入接收验证码的手机号码（配置「%1」）：").arg(displayNameFor(profileId)),
+        dialog
+    ));
 
     auto *phoneLayout = new QHBoxLayout;
     phoneLayout->addWidget(new QLabel("+", dialog));
-    auto *countryCodeEdit = new QLineEdit(countryCode, dialog);
+    auto *countryCodeEdit = new QLineEdit(request.text1, dialog);
     countryCodeEdit->setObjectName("countryCodeLineEdit");
     countryCodeEdit->setMaximumWidth(60);
     countryCodeEdit->setPlaceholderText("国家码");
     phoneLayout->addWidget(countryCodeEdit);
     phoneLayout->addWidget(new QLabel("-", dialog));
-    auto *phoneNumberEdit = new QLineEdit(phoneNumber, dialog);
+    auto *phoneNumberEdit = new QLineEdit(request.text2, dialog);
     phoneNumberEdit->setObjectName("phoneNumberLineEdit");
     phoneNumberEdit->setPlaceholderText("手机号码");
     phoneLayout->addWidget(phoneNumberEdit);
@@ -101,7 +332,7 @@ void AuthDialogCoordinator::requestPhoneNumber(
         buttonBox,
         &QDialogButtonBox::accepted,
         dialog,
-        [this, dialog, countryCodeEdit, phoneNumberEdit, saveCheckBox]()
+        [this, dialog, profileId, countryCodeEdit, phoneNumberEdit, saveCheckBox]()
         {
             const QString submittedCountryCode = countryCodeEdit->text().trimmed();
             const QString submittedPhoneNumber = phoneNumberEdit->text().trimmed();
@@ -116,6 +347,7 @@ void AuthDialogCoordinator::requestPhoneNumber(
             }
 
             emit phoneNumberSubmitted(
+                profileId,
                 submittedCountryCode,
                 submittedPhoneNumber,
                 saveCheckBox->isChecked()
@@ -124,9 +356,10 @@ void AuthDialogCoordinator::requestPhoneNumber(
         }
     );
     connect(buttonBox, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     layout->addWidget(buttonBox);
 
-    if (phoneNumber.isEmpty())
+    if (request.text2.isEmpty())
     {
         phoneNumberEdit->setFocus();
     }
@@ -137,67 +370,83 @@ void AuthDialogCoordinator::requestPhoneNumber(
     dialog->show();
 }
 
-void AuthDialogCoordinator::requestSudoPassword()
+void AuthDialogCoordinator::showSudoPasswordDialog(const AuthRequest &request)
 {
-    if (sudoWindow != nullptr)
-    {
-        sudoWindow->raise();
-        sudoWindow->activateWindow();
-        return;
-    }
-
+    const QString profileId = request.profileId;
     sudoWindow = new SudoWindow(parentWidget);
     sudoWindow->setAttribute(Qt::WA_DeleteOnClose);
+    sudoWindow->setWindowTitle(titled(profileId, QStringLiteral("需要管理员权限")));
+    activeNonModalDialog = sudoWindow;
+
     connect(sudoWindow, &SudoWindow::sudo, this,
-            &AuthDialogCoordinator::sudoPasswordSubmitted);
-    connect(sudoWindow, &QDialog::rejected, this,
-            [this]()
+            [this, profileId](const QString &password, bool remember)
             {
-                emit sudoPasswordSubmitted({}, false);
+                emit sudoPasswordSubmitted(profileId, password, remember);
             });
+    connect(sudoWindow, &QDialog::rejected, this,
+            [this, profileId]()
+            {
+                if (!suppressCancelForActive)
+                {
+                    emit sudoPasswordSubmitted(profileId, {}, false);
+                }
+            });
+    connect(sudoWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     sudoWindow->show();
 }
 
-void AuthDialogCoordinator::requestGraphCaptcha(const QString &graphFile)
+void AuthDialogCoordinator::showGraphCaptchaDialog(const AuthRequest &request)
 {
-    qInfo().noquote() << "需要图形验证码";
-    const bool textInputMode = settings == nullptr
-        || settings->value("ZJUConnect/Protocol", "easyconnect").toString() == "easyconnect";
-    if (graphCaptchaWindow != nullptr)
-    {
-        graphCaptchaWindow->setGraph(graphFile, textInputMode);
-        graphCaptchaWindow->raise();
-        graphCaptchaWindow->activateWindow();
-        return;
-    }
+    const QString profileId = request.profileId;
+    const QString displayName = displayNameFor(profileId);
+    qInfo().noquote() << QStringLiteral("[%1] 需要图形验证码").arg(displayName);
+
+    QSettings *profileSettings = settingsFor(profileId);
+    const bool textInputMode = profileSettings == nullptr
+        || profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString() == "easyconnect";
 
     graphCaptchaWindow = new GraphCaptchaWindow(parentWidget);
     graphCaptchaWindow->setAttribute(Qt::WA_DeleteOnClose);
-    graphCaptchaWindow->setGraph(graphFile, textInputMode);
+    graphCaptchaWindow->setWindowTitle(titled(profileId, QStringLiteral("图形验证码")));
+    graphCaptchaWindow->setGraph(request.text1, textInputMode);
+    activeNonModalDialog = graphCaptchaWindow;
+
     connect(graphCaptchaWindow, &GraphCaptchaWindow::finishCaptcha, this,
-            [this](const QByteArray &captcha)
+            [this, profileId, displayName](const QByteArray &captcha)
             {
-                qInfo().noquote() << "图形验证码已提交";
-                emit interactiveInputSubmitted(captcha + "\n");
+                qInfo().noquote() << QStringLiteral("[%1] 图形验证码已提交").arg(displayName);
+                emit interactiveInputSubmitted(profileId, captcha + "\n");
             });
     connect(graphCaptchaWindow, &GraphCaptchaWindow::cancelled, this,
-            [this]()
+            [this, profileId, displayName]()
             {
-                qInfo().noquote() << "图形验证码输入已取消";
-                emit interactiveInputCancelled();
+                if (!suppressCancelForActive)
+                {
+                    qInfo().noquote() << QStringLiteral("[%1] 图形验证码输入已取消").arg(displayName);
+                    emit interactiveInputCancelled(profileId);
+                }
             });
+    connect(graphCaptchaWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     graphCaptchaWindow->show();
 }
 
-void AuthDialogCoordinator::requestSmsCode(bool showSkipSecondaryAuthOption)
+void AuthDialogCoordinator::showSmsCodeDialog(const AuthRequest &request)
 {
-    qInfo().noquote() << "需要短信验证码";
+    const QString profileId = request.profileId;
+    const QString displayName = displayNameFor(profileId);
+    const bool showSkipSecondaryAuthOption = request.flag;
+
+    qInfo().noquote() << QStringLiteral("[%1] 需要短信验证码").arg(displayName);
 
     QDialog dialog(parentWidget);
-    dialog.setWindowTitle("短信验证码");
+    dialog.setWindowTitle(titled(profileId, QStringLiteral("短信验证码")));
+    activeNonModalDialog = &dialog;
 
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(new QLabel("请输入短信验证码：", &dialog));
+    layout->addWidget(new QLabel(
+        QStringLiteral("请输入「%1」的短信验证码：").arg(displayName),
+        &dialog
+    ));
 
     auto *codeEdit = new QLineEdit(&dialog);
     layout->addWidget(codeEdit);
@@ -217,31 +466,47 @@ void AuthDialogCoordinator::requestSmsCode(bool showSkipSecondaryAuthOption)
     const bool accepted = dialog.exec() == QDialog::Accepted;
     if (!accepted)
     {
-        qInfo().noquote() << "短信验证码输入已取消";
-        emit interactiveInputCancelled();
+        if (!suppressCancelForActive
+            && (!sessionActiveChecker || sessionActiveChecker(profileId)))
+        {
+            qInfo().noquote() << QStringLiteral("[%1] 短信验证码输入已取消").arg(displayName);
+            emit interactiveInputCancelled(profileId);
+        }
+        finishActiveDialog();
         return;
     }
 
-    QByteArray input;
-    input = codeEdit->text().toLocal8Bit();
+    QByteArray input = codeEdit->text().toLocal8Bit();
     if (showSkipSecondaryAuthOption && skipCheckBox->isChecked())
     {
         input.prepend('$');
     }
 
-    qInfo().noquote() << "短信验证码已提交";
-    emit interactiveInputSubmitted(input + "\n");
+    if (!sessionActiveChecker || sessionActiveChecker(profileId))
+    {
+        qInfo().noquote() << QStringLiteral("[%1] 短信验证码已提交").arg(displayName);
+        emit interactiveInputSubmitted(profileId, input + "\n");
+    }
+    finishActiveDialog();
 }
 
-void AuthDialogCoordinator::requestRadiusCode(bool showSkipSecondaryAuthOption)
+void AuthDialogCoordinator::showRadiusCodeDialog(const AuthRequest &request)
 {
-    qInfo().noquote() << "需要 RADIUS 动态口令（短信验证码）";
+    const QString profileId = request.profileId;
+    const QString displayName = displayNameFor(profileId);
+    const bool showSkipSecondaryAuthOption = request.flag;
+
+    qInfo().noquote() << QStringLiteral("[%1] 需要 RADIUS 动态口令（短信验证码）").arg(displayName);
 
     QDialog dialog(parentWidget);
-    dialog.setWindowTitle("RADIUS 动态口令");
+    dialog.setWindowTitle(titled(profileId, QStringLiteral("RADIUS 动态口令")));
+    activeNonModalDialog = &dialog;
 
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(new QLabel("请输入收到的短信验证码（RADIUS token）：", &dialog));
+    layout->addWidget(new QLabel(
+        QStringLiteral("请输入「%1」收到的短信验证码（RADIUS token）：").arg(displayName),
+        &dialog
+    ));
 
     auto *codeEdit = new QLineEdit(&dialog);
     layout->addWidget(codeEdit);
@@ -261,61 +526,75 @@ void AuthDialogCoordinator::requestRadiusCode(bool showSkipSecondaryAuthOption)
     const bool accepted = dialog.exec() == QDialog::Accepted;
     if (!accepted)
     {
-        qInfo().noquote() << "RADIUS 动态口令输入已取消";
-        emit interactiveInputCancelled();
+        if (!suppressCancelForActive
+            && (!sessionActiveChecker || sessionActiveChecker(profileId)))
+        {
+            qInfo().noquote() << QStringLiteral("[%1] RADIUS 动态口令输入已取消").arg(displayName);
+            emit interactiveInputCancelled(profileId);
+        }
+        finishActiveDialog();
         return;
     }
 
-    QByteArray input;
-    input = codeEdit->text().toLocal8Bit();
+    QByteArray input = codeEdit->text().toLocal8Bit();
     if (showSkipSecondaryAuthOption && skipCheckBox->isChecked())
     {
         input.prepend('$');
     }
 
-    qInfo().noquote() << "RADIUS 动态口令已提交";
-    emit interactiveInputSubmitted(input + "\n");
+    if (!sessionActiveChecker || sessionActiveChecker(profileId))
+    {
+        qInfo().noquote() << QStringLiteral("[%1] RADIUS 动态口令已提交").arg(displayName);
+        emit interactiveInputSubmitted(profileId, input + "\n");
+    }
+    finishActiveDialog();
 }
 
-void AuthDialogCoordinator::requestTotpCode()
+void AuthDialogCoordinator::showTotpCodeDialog(const AuthRequest &request)
 {
-    qInfo().noquote() << "需要 TOTP 验证码";
+    const QString profileId = request.profileId;
+    const QString displayName = displayNameFor(profileId);
+
+    qInfo().noquote() << QStringLiteral("[%1] 需要 TOTP 验证码").arg(displayName);
     bool accepted = false;
     const QString totp = QInputDialog::getText(
         parentWidget,
-        "TOTP 验证码",
-        "请输入 TOTP 验证码：",
+        titled(profileId, QStringLiteral("TOTP 验证码")),
+        QStringLiteral("请输入「%1」的 TOTP 验证码：").arg(displayName),
         QLineEdit::Normal,
         "",
         &accepted
     );
     if (!accepted)
     {
-        qInfo().noquote() << "TOTP 验证码输入已取消";
-        emit interactiveInputCancelled();
+        if (!sessionActiveChecker || sessionActiveChecker(profileId))
+        {
+            qInfo().noquote() << QStringLiteral("[%1] TOTP 验证码输入已取消").arg(displayName);
+            emit interactiveInputCancelled(profileId);
+        }
+        finishActiveDialog();
         return;
     }
 
-    qInfo().noquote() << "TOTP 验证码已提交";
-    emit interactiveInputSubmitted(totp.toLocal8Bit() + "\n");
+    qInfo().noquote() << QStringLiteral("[%1] TOTP 验证码已提交").arg(displayName);
+    emit interactiveInputSubmitted(profileId, totp.toLocal8Bit() + "\n");
+    finishActiveDialog();
 }
 
-void AuthDialogCoordinator::requestSsoLogin()
+void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
 {
-    if (settings == nullptr)
+    const QString profileId = request.profileId;
+    const QString displayName = displayNameFor(profileId);
+    QSettings *profileSettings = settingsFor(profileId);
+    if (profileSettings == nullptr)
     {
-        return;
-    }
-    if (ssoLoginWebView != nullptr)
-    {
-        ssoLoginWebView->raise();
-        ssoLoginWebView->activateWindow();
+        finishActiveDialog();
         return;
     }
 
     const QString serverHost =
-        settings->value("ZJUConnect/ServerAddress", "trust.hitsz.edu.cn").toString();
-    const int serverPort = settings->value("ZJUConnect/ServerPort", 443).toInt();
+        profileSettings->value("ZJUConnect/ServerAddress", "trust.hitsz.edu.cn").toString();
+    const int serverPort = profileSettings->value("ZJUConnect/ServerPort", 443).toInt();
     QUrl serverUrl;
     serverUrl.setScheme("https");
     serverUrl.setHost(serverHost);
@@ -324,7 +603,7 @@ void AuthDialogCoordinator::requestSsoLogin()
         serverUrl.setPort(serverPort);
     }
 
-    QString ssoUrl = settings->value("ZJUConnect/LoginURL").toString();
+    QString ssoUrl = profileSettings->value("ZJUConnect/LoginURL").toString();
     if (ssoUrl.isEmpty())
     {
         QUrl defaultSsoUrl = serverUrl;
@@ -332,7 +611,7 @@ void AuthDialogCoordinator::requestSsoLogin()
         QUrlQuery query;
         query.addQueryItem(
             "sfDomain",
-            settings->value("ZJUConnect/LoginDomain").toString()
+            profileSettings->value("ZJUConnect/LoginDomain").toString()
         );
         defaultSsoUrl.setQuery(query);
         ssoUrl = defaultSsoUrl.toString();
@@ -342,15 +621,22 @@ void AuthDialogCoordinator::requestSsoLogin()
         ssoUrl = serverUrl.resolved(QUrl(ssoUrl)).toString();
     }
 
-    qInfo().noquote() << QStringLiteral("单点登录：") + ssoUrl;
-    ssoLoginWebView = new SsoLoginWebView(parentWidget);
+    qInfo().noquote() << QStringLiteral("[%1] 单点登录：%2").arg(displayName, ssoUrl);
+    ssoLoginWebView = new SsoLoginWebView(parentWidget, profileId);
     ssoLoginWebView->setAttribute(Qt::WA_DeleteOnClose);
+    ssoLoginWebView->setWindowTitle(titled(profileId, QStringLiteral("SSO 登录")));
     ssoLoginWebView->setCallbackServerUrl(serverUrl);
     ssoLoginWebView->setInitialUrl(QUrl::fromUserInput(ssoUrl));
+    activeNonModalDialog = ssoLoginWebView;
+
     connect(ssoLoginWebView, &SsoLoginWebView::loginCompleted, this,
-            [this](const QString &url)
+            [this, profileId](const QString &url)
             {
-                emit interactiveInputSubmitted(url.toLocal8Bit() + "\n");
+                if (!suppressCancelForActive || !url.isEmpty())
+                {
+                    emit interactiveInputSubmitted(profileId, url.toLocal8Bit() + "\n");
+                }
             });
+    connect(ssoLoginWebView, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     ssoLoginWebView->show();
 }

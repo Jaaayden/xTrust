@@ -1,6 +1,7 @@
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDesktopServices>
+#include <QLabel>
 #include <QMessageBox>
 #include <QHostAddress>
 #include <QStandardPaths>
@@ -14,7 +15,13 @@
 #include "presentation/presentationhelpers.h"
 #include "infrastructure/settings/profilemanager.h"
 
-SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QString &profileId) :
+SettingWindow::SettingWindow(
+    QWidget *parent,
+    QSettings *inputSettings,
+    const QString &profileId,
+    const QString &displayName,
+    bool sessionActive
+) :
     QDialog(parent),
     ui(new Ui::SettingWindow)
 {
@@ -22,6 +29,24 @@ SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QS
 
     this->settings = inputSettings;
     this->profileId = profileId;
+
+    const QString label = !displayName.isEmpty()
+        ? displayName
+        : (profileId.isEmpty() ? QStringLiteral("默认") : profileId);
+    setWindowTitle(QStringLiteral("设置 - ") + label);
+
+    if (sessionActive)
+    {
+        auto *banner = new QLabel(
+            QStringLiteral("提示：当前配置正在连接中，修改端口、服务器或认证方式将在断开重连后生效。"),
+            this
+        );
+        banner->setWordWrap(true);
+        banner->setStyleSheet(
+            QStringLiteral("padding: 6px 10px; border-radius: 4px; background: rgba(188, 122, 39, 0.15);")
+        );
+        ui->verticalLayout->insertWidget(0, banner);
+    }
 
     setWindowModality(Qt::WindowModal);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -66,6 +91,7 @@ SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QS
         if (isAuthSettingChanged())
             ApplicationPaths::clearClientData(this->profileId);
         applySettings();
+        emit settingsApplied(this->profileId);
         accept();
     });
 
@@ -79,18 +105,20 @@ SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QS
             ApplicationPaths::clearClientData(this->profileId);
         applySettings();
         loadSettings();
+        emit settingsApplied(this->profileId);
     });
 
     connect(ui->resetDefaultPushButton, &QPushButton::clicked,
         [&]()
         {
-            int status = QMessageBox::warning(this, "警告", "将会重置所有设置，是否继续？", QMessageBox::Ok, QMessageBox::Cancel);
+            int status = QMessageBox::warning(this, "警告", "将会重置当前配置的所有设置，是否继续？", QMessageBox::Ok, QMessageBox::Cancel);
             if (status == QMessageBox::Ok)
             {
                 settings->clear();
 				DefaultSettings::reset(*settings);
 				settings->sync();
                 loadSettings();
+                emit settingsApplied(this->profileId);
             }
         });
 
@@ -110,6 +138,7 @@ SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QS
                 }
                 settings->sync();
                 loadSettings();
+                emit settingsApplied(this->profileId);
             });
 
     connect(ui->exportPushButton, &QPushButton::clicked,
@@ -191,6 +220,11 @@ SettingWindow::SettingWindow(QWidget *parent, QSettings *inputSettings, const QS
 SettingWindow::~SettingWindow()
 {
     delete ui;
+}
+
+QString SettingWindow::targetProfileId() const
+{
+    return profileId;
 }
 
 bool SettingWindow::shouldCheckCredential()

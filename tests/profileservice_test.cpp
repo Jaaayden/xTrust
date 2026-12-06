@@ -259,6 +259,59 @@ bool switchesAwayFromAnOverrideNamedCustom()
     }
     return true;
 }
+
+bool createsMultiProfilesWithIncrementedPorts()
+{
+    QTemporaryDir directory;
+    auto backend = std::make_unique<FakeProfileBackend>(directory.path());
+    ProfileService service(std::move(backend));
+
+    QSettings *defaultSettings = service.settingsFor("");
+    defaultSettings->setValue("ZJUConnect/SOCKS5Port", 11080);
+    defaultSettings->setValue("ZJUConnect/HTTPPort", 11081);
+    defaultSettings->setValue("Common/ConnectAfterStart", true);
+    defaultSettings->setValue("Common/AutoSetProxy", true);
+    defaultSettings->sync();
+
+    const QString vpn2 = service.createProfileFrom("vpn2", "");
+    if (vpn2 != "vpn2" || service.currentProfileId() != "")
+    {
+        qCritical() << "createProfileFrom should not force active profile switch";
+        return false;
+    }
+
+    QSettings *vpn2Settings = service.settingsFor("vpn2");
+    if (vpn2Settings == nullptr
+        || vpn2Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11082
+        || vpn2Settings->value("ZJUConnect/HTTPPort").toInt() != 11083
+        || vpn2Settings->value("Common/ConnectAfterStart").toBool()
+        || vpn2Settings->value("Common/AutoSetProxy").toBool())
+    {
+        qCritical() << "vpn2 ports or defaults were not initialized cleanly";
+        return false;
+    }
+
+    const QString vpn3 = service.createProfileFrom("vpn3", "");
+    QSettings *vpn3Settings = service.settingsFor("vpn3");
+    if (vpn3 != "vpn3"
+        || vpn3Settings == nullptr
+        || vpn3Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11084
+        || vpn3Settings->value("ZJUConnect/HTTPPort").toInt() != 11085)
+    {
+        qCritical() << "vpn3 did not skip vpn2 ports";
+        return false;
+    }
+
+    if (!service.renameProfile("vpn3", "vpn3_renamed")
+        || service.settingsFor("vpn3_renamed") == nullptr
+        || !service.removeProfile("vpn3_renamed")
+        || service.allProfileIds() != QStringList{"", "vpn2"})
+    {
+        qCritical() << "non-active profile rename/remove failed";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -266,5 +319,6 @@ int main(int argc, char *argv[])
     QCoreApplication application(argc, argv);
     return managesCurrentProfileAsOneUnit()
         && acceptsCustomAsARegularProfileId()
-        && switchesAwayFromAnOverrideNamedCustom() ? 0 : 1;
+        && switchesAwayFromAnOverrideNamedCustom()
+        && createsMultiProfilesWithIncrementedPorts() ? 0 : 1;
 }

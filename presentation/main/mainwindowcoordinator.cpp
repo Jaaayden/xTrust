@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "application/connectionsession.h"
+#include "application/connectionmanager.h"
 #include "application/profileservice.h"
 #include "application/systemproxysession.h"
 #include "infrastructure/coreprocess/zjuconnectprocess.h"
@@ -22,7 +22,10 @@ MainWindowCoordinator::MainWindowCoordinator(
           overrideConfigPath,
           this
       )),
-      connectionSession(new ConnectionSession(new ZjuConnectProcess(), this)),
+      connectionManager(new ConnectionManager(
+          []() { return new ZjuConnectProcess(); },
+          this
+      )),
       systemProxySession(new SystemProxySession(
           std::make_unique<PlatformSystemProxyBackend>(),
           this
@@ -30,90 +33,121 @@ MainWindowCoordinator::MainWindowCoordinator(
       updateChecker(new UpdateChecker(this)),
       authenticationCoordinator(new AuthDialogCoordinator(
           parentWidget,
-          profileService->settings(),
+          [this](const QString &profileId)
+          {
+              return profileService->settingsFor(profileId);
+          },
+          [this](const QString &profileId)
+          {
+              return profileService->displayName(profileId);
+          },
+          [this](const QString &profileId)
+          {
+              return connectionManager->isActive(profileId);
+          },
           this
       ))
 {
     connect(
-        connectionSession,
-        &ConnectionSession::askSudoPass,
+        connectionManager,
+        &ConnectionManager::askSudoPass,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestSudoPassword
     );
     connect(
-        connectionSession,
-        &ConnectionSession::graphCaptcha,
+        connectionManager,
+        &ConnectionManager::graphCaptcha,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestGraphCaptcha
     );
     connect(
-        connectionSession,
-        &ConnectionSession::smsCode,
+        connectionManager,
+        &ConnectionManager::smsCode,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestSmsCode
     );
     connect(
-        connectionSession,
-        &ConnectionSession::totpCode,
+        connectionManager,
+        &ConnectionManager::totpCode,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestTotpCode
     );
     connect(
-        connectionSession,
-        &ConnectionSession::randCode,
+        connectionManager,
+        &ConnectionManager::randCode,
         authenticationCoordinator,
-        [this]() { authenticationCoordinator->requestSmsCode(false); }
+        [this](const QString &profileId)
+        {
+            authenticationCoordinator->requestSmsCode(profileId, false);
+        }
     );
     connect(
-        connectionSession,
-        &ConnectionSession::radiusCode,
+        connectionManager,
+        &ConnectionManager::radiusCode,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestRadiusCode
     );
     connect(
-        connectionSession,
-        &ConnectionSession::ssoAuth,
+        connectionManager,
+        &ConnectionManager::ssoAuth,
         authenticationCoordinator,
         &AuthDialogCoordinator::requestSsoLogin
     );
     connect(
         authenticationCoordinator,
         &AuthDialogCoordinator::sudoPasswordSubmitted,
-        connectionSession,
-        &ConnectionSession::submitSudoPassword
+        connectionManager,
+        &ConnectionManager::submitSudoPassword
     );
     connect(
         authenticationCoordinator,
         &AuthDialogCoordinator::interactiveInputSubmitted,
-        connectionSession,
-        &ConnectionSession::submitInput
+        connectionManager,
+        &ConnectionManager::submitInput
     );
     connect(
         authenticationCoordinator,
         &AuthDialogCoordinator::interactiveInputCancelled,
-        connectionSession,
-        &ConnectionSession::cancelInteractiveInput
+        connectionManager,
+        &ConnectionManager::cancelInteractiveInput
     );
 
+    connect(
+        systemProxySession,
+        &SystemProxySession::enabledChanged,
+        this,
+        [this](bool enabled)
+        {
+            if (!enabled && proxyOwnerProfileId.has_value())
+            {
+                proxyOwnerProfileId.reset();
+                emit systemProxyOwnerChanged(proxyOwnerProfileId);
+            }
+        }
+    );
     connect(
         systemProxySession,
         &SystemProxySession::operationFinished,
         this,
         [this](bool enabled)
         {
-            if (enabled && !connectionSession->isActive())
+            if (enabled
+                && (!proxyOwnerProfileId.has_value()
+                    || !connectionManager->isActive(*proxyOwnerProfileId)))
             {
                 systemProxySession->disable();
             }
         }
     );
     connect(
-        connectionSession,
-        &ConnectionSession::finished,
+        connectionManager,
+        &ConnectionManager::finished,
         this,
-        [this](ZJU_ERROR)
+        [this](const QString &profileId, ZJU_ERROR)
         {
-            if (systemProxySession->isEnabled())
+            if (systemProxySession->isEnabled()
+                && proxyOwnerProfileId.has_value()
+                && *proxyOwnerProfileId == profileId)
             {
                 systemProxySession->disable();
             }
@@ -126,9 +160,9 @@ ProfileService *MainWindowCoordinator::profiles() const
     return profileService;
 }
 
-ConnectionSession *MainWindowCoordinator::connection() const
+ConnectionManager *MainWindowCoordinator::connections() const
 {
-    return connectionSession;
+    return connectionManager;
 }
 
 SystemProxySession *MainWindowCoordinator::systemProxy() const
@@ -141,10 +175,26 @@ UpdateChecker *MainWindowCoordinator::updates() const
     return updateChecker;
 }
 
-AuthDialogCoordinator *
-MainWindowCoordinator::authenticationDialogs() const
+AuthDialogCoordinator *MainWindowCoordinator::authenticationDialogs() const
 {
     return authenticationCoordinator;
+}
+
+std::optional<QString> MainWindowCoordinator::systemProxyOwnerProfileId() const
+{
+    return proxyOwnerProfileId;
+}
+
+void MainWindowCoordinator::setSystemProxyOwnerProfileId(
+    const std::optional<QString> &profileId
+)
+{
+    if (proxyOwnerProfileId == profileId)
+    {
+        return;
+    }
+    proxyOwnerProfileId = profileId;
+    emit systemProxyOwnerChanged(proxyOwnerProfileId);
 }
 
 void MainWindowCoordinator::prepareForShutdown()

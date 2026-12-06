@@ -1,10 +1,13 @@
 #ifndef SSOLOGINWEBVIEW_H
 #define SSOLOGINWEBVIEW_H
 
-#include <QDialog>
-#include <QUrl>
-#include <QString>
 #include <QCloseEvent>
+#include <QDialog>
+#include <QString>
+#include <QUrl>
+
+class QWebEnginePage;
+class QWebEngineProfile;
 
 namespace Ui
 {
@@ -16,7 +19,10 @@ class SsoLoginWebView : public QDialog
     Q_OBJECT
 
 public:
-    explicit SsoLoginWebView(QWidget *parent = nullptr);
+    explicit SsoLoginWebView(
+        QWidget *parent = nullptr,
+        const QString &profileId = {}
+    );
     ~SsoLoginWebView() override;
 
     void setInitialUrl(const QUrl &url);
@@ -30,10 +36,13 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    void setupProfilePage(const QString &profileId);
     void setupConnections();
     bool isCallbackUrl(const QUrl &url) const;
 
     Ui::SsoLoginWebView *ui;
+    QWebEngineProfile *webEngineProfile = nullptr;
+    QWebEnginePage *webEnginePage = nullptr;
     QUrl callbackServerUrl;
     bool loginCompletedEmitted = false;
 };

@@ -1,25 +1,24 @@
-#include <QMessageBox>
-#include <QSysInfo>
-#include <QNetworkInterface>
+#include <QActionGroup>
 #include <QClipboard>
-#include <QDesktopServices>
+#include <QCoreApplication>
 #include <QDebug>
+#include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
-#include <QCoreApplication>
 #include <QGuiApplication>
-#include <QActionGroup>
 #include <QInputDialog>
 #include <QMargins>
+#include <QMessageBox>
 #include <QStyle>
 #include <QStyleHints>
+#include <QSysInfo>
 #include <QTimer>
 
 #include "mainwindow.h"
 
-#include "application/applicationlogger.h"
 #include "application/applicationconstants.h"
+#include "application/applicationlogger.h"
 #include "application/commandlineoptions.h"
 #include "application/settingsmigrator.h"
 #include "infrastructure/coreprocess/devicetrust.h"
@@ -28,6 +27,7 @@
 #include "infrastructure/update/updatechecker.h"
 #include "presentation/coordinators/connectionuicontroller.h"
 #include "presentation/dialogs/configurationguidedialog/configurationguidedialog.h"
+#include "presentation/main/profilecardwidget.h"
 #include "presentation/presentationhelpers.h"
 #include "ui_mainwindow.h"
 
@@ -46,6 +46,25 @@ bool appendStyleSheet(const QString &path, QString &styleSheet)
     styleSheet.append('\n');
     return true;
 }
+
+QString trayStateMarker(ConnectionState state)
+{
+    switch (state)
+    {
+    case ConnectionState::Running:
+        return QStringLiteral("●");
+    case ConnectionState::Starting:
+    case ConnectionState::Reconnecting:
+    case ConnectionState::Stopping:
+        return QStringLiteral("◐");
+    case ConnectionState::Interrupted:
+    case ConnectionState::Failed:
+        return QStringLiteral("▲");
+    case ConnectionState::Disconnected:
+        return QStringLiteral("○");
+    }
+    return QStringLiteral("○");
+}
 }
 
 MainWindow::MainWindow(
@@ -62,29 +81,37 @@ MainWindow::MainWindow(
         CommandLineOptions::value(QCoreApplication::arguments(), "--config-path");
     coordinator = new MainWindowCoordinator(this, overrideConfigPath, this);
     profileService = coordinator->profiles();
-    currentProfileId = profileService->currentProfileId();
-    settings = profileService->settings();
+    selectedProfileId = profileService->currentProfileId();
 
+    QSettings *initialSettings = profileService->settingsFor(selectedProfileId);
     const bool isFirstLaunch =
-        !settings->contains("Common/ConfigVersion");
-    upgradeSettings();
+        initialSettings != nullptr && !initialSettings->contains("Common/ConfigVersion");
+    upgradeAllProfileSettings();
 
     ui->setupUi(this);
 #ifdef Q_OS_MACOS
     const QMargins centralMargins = ui->centralWidget->contentsMargins();
-    ui->centralWidget->setContentsMargins(centralMargins.left(), 12, centralMargins.right(), centralMargins.bottom());
+    ui->centralWidget->setContentsMargins(
+        centralMargins.left(),
+        12,
+        centralMargins.right(),
+        centralMargins.bottom()
+    );
 #endif
     ui->logPlainTextEdit->setFont(
         QFontDatabase::systemFont(QFontDatabase::FixedFont)
     );
+
     QStyleHints *styleHints = QGuiApplication::styleHints();
     applyColorScheme(styleHints->colorScheme());
     connect(styleHints, &QStyleHints::colorSchemeChanged,
             this, &MainWindow::applyColorScheme);
+
     authenticationDialogs = coordinator->authenticationDialogs();
-    connectionSession = coordinator->connection();
+    connectionManager = coordinator->connections();
     systemProxySession = coordinator->systemProxy();
     updateChecker = coordinator->updates();
+
     connect(updateChecker, &UpdateChecker::versionInfoChanged, this,
             [this](const VersionInfo &) { updateVersionInfo(); });
     connect(updateChecker, &UpdateChecker::checkFailed, this,
@@ -119,61 +146,87 @@ MainWindow::MainWindow(
                     );
                 }
             });
-    connect(applicationLogger, &ApplicationLogger::entryAdded, this,
-            [this](const QString &entry)
-            {
-                ui->logPlainTextEdit->appendPlainText(entry);
-            });
+
+    connect(applicationLogger, &ApplicationLogger::taggedEntryAdded, this,
+            &MainWindow::appendLogRecord);
+
     connect(systemProxySession, &SystemProxySession::busyChanged, this,
             [this](bool busy)
             {
-                ui->pushButton2->setEnabled(!busy);
                 ui->disableProxyAction->setEnabled(!busy);
+                refreshAllProfileCards();
             });
     connect(systemProxySession, &SystemProxySession::enabledChanged, this,
-            [this](bool enabled)
+            [this](bool)
             {
-                ui->pushButton2->setText(enabled ? "清除系统代理" : "设置系统代理");
-                if (!enabled && connectionSession != nullptr && !connectionSession->isActive())
-                {
-                    ui->pushButton2->hide();
-                }
-                updateProfileSummary();
-                updateConnectionState(connectionSession->state());
+                refreshAllProfileCards();
             });
-    setupTrayIcon();
-    setupProfileMenu();
+    connect(coordinator, &MainWindowCoordinator::systemProxyOwnerChanged, this,
+            [this](const std::optional<QString> &)
+            {
+                refreshAllProfileCards();
+            });
+
+    connect(connectionManager, &ConnectionManager::stateChanged, this,
+            [this](const QString &profileId, ConnectionState)
+            {
+                refreshProfileCard(profileId);
+                refreshActiveSummary();
+                refreshTrayMenu();
+                refreshProfileMenu();
+            });
+    connect(connectionManager, &ConnectionManager::finished, this,
+            [this](const QString &profileId, ZJU_ERROR)
+            {
+                refreshProfileCard(profileId);
+                refreshActiveSummary();
+                refreshTrayMenu();
+                refreshProfileMenu();
+                if (quittingInProgress && !connectionManager->hasAnyActiveSession())
+                {
+                    QApplication::quit();
+                }
+            });
+
+    connect(profileService, &ProfileService::profilesChanged, this,
+            [this]()
+            {
+                rebuildProfileCards();
+                refreshLogFilterCombo();
+                refreshProfileMenu();
+                refreshTrayMenu();
+            });
 
     setWindowIcon(QIcon(QPixmap(":/resource/icon.png").scaled(
         512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
     )));
-
     ui->applicationNameLabel->setText(QApplication::applicationDisplayName());
 
+    setupTrayIcon();
+    setupProfileMenu();
+    refreshLogFilterCombo();
+    rebuildProfileCards();
     updateVersionInfo();
-    updateConnectionState(connectionSession->state());
 
-    connect(connectionSession, &ConnectionSession::stateChanged, this,
-            &MainWindow::updateConnectionState);
-
+    connect(ui->logFilterComboBox, &QComboBox::currentIndexChanged, this,
+            [this](int) { renderFilteredLogs(); });
 
     // 文件-退出
     connect(ui->exitAction, &QAction::triggered, this, &MainWindow::gracefullyQuit);
 
-    // 文件-设置
+    // 顶部按钮 & 菜单绑定（针对当前选中的配置）
+    connect(ui->newProfilePushButton, &QPushButton::clicked,
+            this, &MainWindow::createProfile);
     connect(ui->settingAction, &QAction::triggered, this,
-            [&]()
-            {
-                settingWindow = new SettingWindow(this, settings, currentProfileId);
-                settingWindow->show();
-            });
-
+            [this]() { openSettingsForProfile(selectedProfileId); });
     connect(ui->settingPushButton, &QPushButton::clicked,
             ui->settingAction, &QAction::trigger);
     connect(ui->guidePushButton, &QPushButton::clicked,
             ui->configurationGuideAction, &QAction::trigger);
     connect(ui->openLogPushButton, &QPushButton::clicked,
             ui->openLogAction, &QAction::trigger);
+    connect(ui->disconnectAllPushButton, &QPushButton::clicked, this,
+            [this]() { connectionUiController->disconnectAll(); });
 
     // 文件-打开日志文件
     connect(ui->openLogAction, &QAction::triggered, this,
@@ -194,7 +247,7 @@ MainWindow::MainWindow(
 
     // 文件-清除系统代理
     connect(ui->disableProxyAction, &QAction::triggered,
-            [&]()
+            [this]()
             {
                 QMessageBox messageBox(this);
                 messageBox.setWindowTitle("清理系统代理");
@@ -223,66 +276,15 @@ MainWindow::MainWindow(
 
     // 文件-清理登录数据
     connect(ui->clearClientDataAction, &QAction::triggered, this,
-            [&]()
-            {
-                QMessageBox messageBox(this);
-                messageBox.setWindowTitle("清理登录缓存");
-                messageBox.setText("是否清理登录缓存？");
-
-                messageBox.addButton(QMessageBox::Yes)->setText("是");
-                messageBox.addButton(QMessageBox::No)->setText("否");
-                messageBox.setDefaultButton(QMessageBox::Yes);
-
-                if (messageBox.exec() == QMessageBox::No)
-                {
-                    return;
-                }
-
-                ApplicationPaths::clearClientData(currentProfileId);
-                qInfo().noquote() << "已清理登录缓存";
-            });
+            [this]() { clearClientDataForProfile(selectedProfileId); });
 
     // 文件-设置授信设备
     connect(ui->trustDeviceAction, &QAction::triggered, this,
-            [&]()
-            {
-                try
-                {
-                    DeviceTrust::set(this,
-                        settings->value("ZJUConnect/Protocol", "easyconnect").toString(),
-                        settings->value("ZJUConnect/ServerAddress").toString(),
-                        settings->value("ZJUConnect/ServerPort").toInt(),
-                        currentProfileId, true);
-                    qInfo().noquote() << "设置授信设备成功";
-                    QMessageBox::information(this, "成功", "已设置授信设备");
-                }
-                catch (const std::runtime_error &e)
-                {
-                    qWarning().noquote() << "设置授信设备失败：" + QString(e.what());
-                    QMessageBox::critical(this, "错误", "设置授信设备失败：\n" + QString(e.what()));
-                }
-            });
+            [this]() { setDeviceTrust(selectedProfileId, true); });
 
     // 文件-取消授信设备
     connect(ui->untrustDeviceAction, &QAction::triggered, this,
-            [&]()
-            {
-                try
-                {
-                    DeviceTrust::set(this,
-                        settings->value("ZJUConnect/Protocol", "easyconnect").toString(),
-                        settings->value("ZJUConnect/ServerAddress").toString(),
-                        settings->value("ZJUConnect/ServerPort").toInt(),
-                        currentProfileId, false);
-                    qInfo().noquote() << "取消授信设备成功";
-                    QMessageBox::information(this, "成功", "已取消授信设备");
-                }
-                catch (const std::runtime_error &e)
-                {
-                    qWarning().noquote() << "取消授信设备失败：" + QString(e.what());
-                    QMessageBox::critical(this, "错误", "取消授信设备失败：\n" + QString(e.what()));
-                }
-            });
+            [this]() { setDeviceTrust(selectedProfileId, false); });
 
     // 帮助-检查更新
     connect(ui->checkUpdateAction, &QAction::triggered,
@@ -317,6 +319,7 @@ MainWindow::MainWindow(
     connect(ui->clearLogPushButton, &QPushButton::clicked,
             [&]()
             {
+                logEntries.clear();
                 ui->logPlainTextEdit->clear();
             }
     );
@@ -324,15 +327,16 @@ MainWindow::MainWindow(
     clearLog();
     connectionUiController = new ConnectionUiController(
         this,
-        ui->pushButton1,
-        ui->pushButton2,
-        trayConnectAction,
-        connectionSession,
+        profileService,
+        connectionManager,
         systemProxySession,
         authenticationDialogs,
         applicationLogger,
-        [this]() { return settings; },
-        [this]() { return currentProfileId; },
+        [this]() { return coordinator->systemProxyOwnerProfileId(); },
+        [this](const std::optional<QString> &owner)
+        {
+            coordinator->setSystemProxyOwnerProfileId(owner);
+        },
         [this](
             const QString &title,
             const QString &content,
@@ -344,18 +348,16 @@ MainWindow::MainWindow(
         this
     );
 
-    bool shouldConnect =
-        settings->value("Common/ConnectAfterStart", false).toBool();
-    if (qApp->arguments().contains("--connect"))
-    {
-        shouldConnect = true;
-    }
-    if (shouldConnect)
-    {
-        ui->pushButton1->click();
-    }
+    const bool forceConnect = qApp->arguments().contains("--connect");
+    connectionUiController->connectAutoStartProfiles(forceConnect, selectedProfileId);
 
-    if (settings->value("Common/CheckUpdateAfterStart", true).toBool())
+    bool shouldCheckUpdate = true;
+    if (QSettings *defaultSettings = profileService->settingsFor(selectedProfileId))
+    {
+        shouldCheckUpdate =
+            defaultSettings->value("Common/CheckUpdateAfterStart", true).toBool();
+    }
+    if (shouldCheckUpdate)
     {
         updateChecker->check();
     }
@@ -380,11 +382,15 @@ MainWindow::MainWindow(
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (connectionSession != nullptr && connectionSession->isActive())
+    if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
     {
         event->ignore();
         hide();
-        showNotification("EZ4Connect", "程序已最小化到系统托盘，单击图标可恢复窗口。", QSystemTrayIcon::MessageIcon::Information);
+        showNotification(
+            "EZ4Connect",
+            "仍有 VPN 连接在后台运行，程序已最小化到系统托盘，单击图标可恢复窗口。",
+            QSystemTrayIcon::MessageIcon::Information
+        );
     }
     else
     {
@@ -396,12 +402,17 @@ void MainWindow::changeEvent(QEvent *event)
 {
     if (event->type() == QEvent::WindowStateChange)
     {
-        QWindowStateChangeEvent *stateChangeEvent = static_cast<QWindowStateChangeEvent *>(event);
-        if (windowState().testFlag(Qt::WindowMinimized) == true && !(stateChangeEvent->oldState() & Qt::WindowMinimized))
+        auto *stateChangeEvent = static_cast<QWindowStateChangeEvent *>(event);
+        if (windowState().testFlag(Qt::WindowMinimized)
+            && !(stateChangeEvent->oldState() & Qt::WindowMinimized))
         {
             event->ignore();
             hide();
-            showNotification("EZ4Connect", "程序已最小化到系统托盘，单击图标可恢复窗口。", QSystemTrayIcon::MessageIcon::Information);
+            showNotification(
+                "EZ4Connect",
+                "程序已最小化到系统托盘，单击图标可恢复窗口。",
+                QSystemTrayIcon::MessageIcon::Information
+            );
         }
     }
     else
@@ -412,23 +423,91 @@ void MainWindow::changeEvent(QEvent *event)
 
 void MainWindow::clearLog()
 {
+    logEntries.clear();
     ui->logPlainTextEdit->clear();
-    ui->logPlainTextEdit->appendPlainText(
+
+    const QString welcome =
         "欢迎使用 " + QApplication::applicationDisplayName() + "\n"
         "当前版本：" + QApplication::applicationVersion() + "\n"
         "系统版本：" + QSysInfo::prettyProductName() + "\n"
-        "当前配置：" + (currentProfileId.isEmpty() ? "默认" : currentProfileId) + "\n"
-        "配置路径：" + settings->fileName() + "\n");
+        "已加载配置数：" + QString::number(profileService->allProfileIds().size()) + "\n";
+    appendLogRecord(false, {}, welcome);
 }
 
-void MainWindow::resetZjuConnectUi()
+void MainWindow::appendLogRecord(
+    bool isProfileScoped,
+    const QString &profileId,
+    const QString &entry
+)
 {
-    ui->pushButton1->setText("连接服务器");
-    trayConnectAction->setText("连接服务器");
-    ui->pushButton2->setText("设置系统代理");
-    ui->pushButton2->hide();
-    updateConnectionState(ConnectionState::Disconnected);
-    updateProfileSummary();
+    static constexpr int MaxStoredLogEntries = 1500;
+    const LogRecord record{isProfileScoped, profileId, entry};
+    logEntries.append(record);
+    if (logEntries.size() > MaxStoredLogEntries)
+    {
+        logEntries.removeFirst();
+    }
+
+    if (matchesLogFilter(record))
+    {
+        ui->logPlainTextEdit->appendPlainText(entry);
+    }
+}
+
+bool MainWindow::matchesLogFilter(const LogRecord &record) const
+{
+    const QVariant filterData = ui->logFilterComboBox->currentData();
+    if (!filterData.isValid())
+    {
+        return true;
+    }
+    return record.isProfileScoped && record.profileId == filterData.toString();
+}
+
+void MainWindow::renderFilteredLogs()
+{
+    ui->logPlainTextEdit->clear();
+    for (const LogRecord &record : logEntries)
+    {
+        if (matchesLogFilter(record))
+        {
+            ui->logPlainTextEdit->appendPlainText(record.text);
+        }
+    }
+}
+
+void MainWindow::refreshLogFilterCombo()
+{
+    if (ui->logFilterComboBox == nullptr)
+    {
+        return;
+    }
+
+    const QVariant previousSelection = ui->logFilterComboBox->currentData();
+    ui->logFilterComboBox->blockSignals(true);
+    ui->logFilterComboBox->clear();
+    ui->logFilterComboBox->addItem(QStringLiteral("全部日志"), QVariant());
+
+    for (const QString &profileId : profileService->allProfileIds())
+    {
+        ui->logFilterComboBox->addItem(
+            profileService->displayName(profileId),
+            QVariant(profileId)
+        );
+    }
+
+    int targetIndex = 0;
+    if (previousSelection.isValid())
+    {
+        const int matched = ui->logFilterComboBox->findData(previousSelection);
+        if (matched >= 0)
+        {
+            targetIndex = matched;
+        }
+    }
+    ui->logFilterComboBox->setCurrentIndex(targetIndex);
+    ui->logFilterComboBox->blockSignals(false);
+    renderFilteredLogs();
 }
 
 void MainWindow::applyColorScheme(Qt::ColorScheme scheme)
@@ -447,101 +526,169 @@ void MainWindow::applyColorScheme(Qt::ColorScheme scheme)
     setStyleSheet(styleSheet);
 }
 
-void MainWindow::updateConnectionState(ConnectionState state)
+void MainWindow::rebuildProfileCards()
 {
-    QString propertyValue;
-    QString title;
-    QString detail;
-
-    switch (state)
+    for (auto it = profileCards.begin(); it != profileCards.end(); ++it)
     {
-    case ConnectionState::Disconnected:
-        propertyValue = "disconnected";
-        title = "尚未连接";
-        detail = "连接后即可访问网络资源。";
-        break;
-    case ConnectionState::Starting:
-        propertyValue = "starting";
-        title = "正在连接";
-        detail = "正在启动核心并建立安全通道。";
-        break;
-    case ConnectionState::Running:
-        propertyValue = "running";
-        title = "已连接";
-        detail = systemProxySession->isEnabled()
-            ? "VPN 通道与系统代理均已启用。"
-            : "VPN 通道运行中，可按需启用系统代理。";
-        break;
-    case ConnectionState::Stopping:
-        propertyValue = "stopping";
-        title = "正在断开";
-        detail = "正在安全关闭当前连接。";
-        break;
-    case ConnectionState::Reconnecting:
-        propertyValue = "reconnecting";
-        title = "正在重连";
-        detail = "连接中断，正在按当前策略重新尝试。";
-        break;
-    case ConnectionState::Interrupted:
-        propertyValue = "failed";
-        title = "连接已断开";
-        detail = "VPN 核心意外退出，请查看右侧日志。";
-        break;
-    case ConnectionState::Failed:
-        propertyValue = "failed";
-        title = "连接失败";
-        detail = "请查看右侧日志，确认网络与账户配置。";
-        break;
+        ui->profileListLayout->removeWidget(it.value());
+        it.value()->deleteLater();
+    }
+    profileCards.clear();
+
+    const QStringList allIds = profileService->allProfileIds();
+    if (!allIds.contains(selectedProfileId) && !allIds.isEmpty())
+    {
+        selectedProfileId = allIds.first();
     }
 
-    ui->statusTitleLabel->setText(title);
-    ui->statusDetailLabel->setText(detail);
-
-    const QList<QWidget *> styledWidgets{
-        ui->statusIndicator,
-        ui->pushButton1
-    };
-    for (QWidget *widget : styledWidgets)
+    int insertIndex = 0;
+    for (const QString &profileId : allIds)
     {
-        widget->setProperty("connectionState", propertyValue);
-        widget->style()->unpolish(widget);
-        widget->style()->polish(widget);
-        widget->update();
+        auto *card = new ProfileCardWidget(ui->profileScrollContents);
+        connect(card, &ProfileCardWidget::selectedRequested,
+                this, &MainWindow::selectProfile);
+        connect(card, &ProfileCardWidget::toggleConnectionRequested, this,
+                [this](const QString &id)
+                {
+                    connectionUiController->toggleProfile(id);
+                });
+        connect(card, &ProfileCardWidget::openSettingsRequested,
+                this, &MainWindow::openSettingsForProfile);
+        connect(card, &ProfileCardWidget::openGuideRequested,
+                this, &MainWindow::openConfigurationGuideForProfile);
+        connect(card, &ProfileCardWidget::toggleSystemProxyRequested, this,
+                [this](const QString &id)
+                {
+                    connectionUiController->toggleSystemProxy(id);
+                });
+        connect(card, &ProfileCardWidget::trustDeviceRequested, this,
+                [this](const QString &id) { setDeviceTrust(id, true); });
+        connect(card, &ProfileCardWidget::untrustDeviceRequested, this,
+                [this](const QString &id) { setDeviceTrust(id, false); });
+        connect(card, &ProfileCardWidget::clearClientDataRequested,
+                this, &MainWindow::clearClientDataForProfile);
+        connect(card, &ProfileCardWidget::renameRequested,
+                this, &MainWindow::renameProfile);
+        connect(card, &ProfileCardWidget::deleteRequested,
+                this, &MainWindow::deleteProfile);
+
+        ui->profileListLayout->insertWidget(insertIndex++, card);
+        profileCards.insert(profileId, card);
+    }
+
+    refreshAllProfileCards();
+    refreshActiveSummary();
+}
+
+void MainWindow::refreshAllProfileCards()
+{
+    for (auto it = profileCards.cbegin(); it != profileCards.cend(); ++it)
+    {
+        refreshProfileCard(it.key());
     }
 }
 
-void MainWindow::updateProfileSummary()
+void MainWindow::refreshProfileCard(const QString &profileId)
 {
-    const QString profileName = currentProfileId.isEmpty()
-        ? QStringLiteral("默认")
-        : currentProfileId;
-    const QString protocolSetting = settings->value(
-        "ZJUConnect/Protocol",
-        "easyconnect"
-    ).toString();
-    const QString protocol = protocolSetting.compare(
-        "atrust",
-        Qt::CaseInsensitive
-    ) == 0 ? QStringLiteral("aTrust") : QStringLiteral("EasyConnect");
-    const QString server = settings->value(
-        "ZJUConnect/ServerAddress"
-    ).toString().trimmed();
+    ProfileCardWidget *card = profileCards.value(profileId, nullptr);
+    if (card == nullptr)
+    {
+        return;
+    }
 
-    QStringList details{protocol};
-    details.append(server.isEmpty() ? QStringLiteral("尚未配置服务器") : server);
+    QSettings *profileSettings = profileService->settingsFor(profileId);
+    const QString protocolSetting = profileSettings != nullptr
+        ? profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString()
+        : QStringLiteral("easyconnect");
+    const QString protocolLabel = protocolSetting.compare("atrust", Qt::CaseInsensitive) == 0
+        ? QStringLiteral("aTrust")
+        : QStringLiteral("EasyConnect");
 
-    ui->profileNameLabel->setText(profileName);
-    ui->profileDetailLabel->setText(details.join(QStringLiteral(" · ")));
+    const std::optional<QString> proxyOwner = coordinator->systemProxyOwnerProfileId();
+    const bool ownsSystemProxy =
+        systemProxySession->isEnabled()
+        && proxyOwner.has_value()
+        && *proxyOwner == profileId;
+
+    const bool isManaged =
+        !profileId.isEmpty()
+        && !(profileService->usesOverrideConfiguration() && profileId == profileService->currentProfileId());
+
+    ProfileCardViewModel viewModel;
+    viewModel.profileId = profileId;
+    viewModel.displayName = profileService->displayName(profileId);
+    viewModel.protocolLabel = protocolLabel;
+    viewModel.serverAddress = profileSettings != nullptr
+        ? profileSettings->value("ZJUConnect/ServerAddress").toString()
+        : QString();
+    viewModel.socksPort = profileSettings != nullptr
+        ? profileSettings->value("ZJUConnect/SOCKS5Port").toInt()
+        : 0;
+    viewModel.httpPort = profileSettings != nullptr
+        ? profileSettings->value("ZJUConnect/HTTPPort").toInt()
+        : 0;
+    viewModel.autoConnect = profileSettings != nullptr
+        && profileSettings->value("Common/ConnectAfterStart", false).toBool();
+    viewModel.tunEnabled = profileSettings != nullptr
+        && profileSettings->value("ZJUConnect/TUNMode", false).toBool();
+    viewModel.systemProxyOwner = ownsSystemProxy;
+    viewModel.systemProxyBusy = systemProxySession->isBusy();
+    viewModel.selected = (profileId == selectedProfileId);
+    viewModel.canManage = isManaged;
+    viewModel.state = connectionManager->state(profileId);
+
+    card->setViewModel(viewModel);
+}
+
+void MainWindow::refreshActiveSummary()
+{
+    const QStringList activeIds = connectionManager->activeProfileIds();
+    int runningCount = 0;
+    for (const QString &id : activeIds)
+    {
+        if (connectionManager->state(id) == ConnectionState::Running)
+        {
+            ++runningCount;
+        }
+    }
+
+    const int totalProfiles = profileService->allProfileIds().size();
+    if (activeIds.isEmpty())
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("共 %1 个配置 · 暂无活动连接").arg(totalProfiles)
+        );
+    }
+    else if (runningCount == activeIds.size())
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("共 %1 个配置 · %2 个已连接").arg(totalProfiles).arg(runningCount)
+        );
+    }
+    else
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("共 %1 个配置 · %2 个运行中（%3 个已连接）")
+                .arg(totalProfiles)
+                .arg(activeIds.size())
+                .arg(runningCount)
+        );
+    }
+
+    ui->disconnectAllPushButton->setEnabled(!activeIds.isEmpty());
 }
 
 void MainWindow::setupTrayIcon()
 {
-    // 系统托盘
     trayIcon = new QSystemTrayIcon(this);
     trayIcon->setIcon(
-        QIcon(QPixmap(":/resource/icon.png").scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        QIcon(QPixmap(":/resource/icon.png").scaled(
+            512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
+        ))
+    );
     trayIcon->setToolTip(QApplication::applicationName());
-    connect(trayIcon, &QSystemTrayIcon::activated, this, [&](QSystemTrayIcon::ActivationReason reason) {
+    connect(trayIcon, &QSystemTrayIcon::activated, this, [&](QSystemTrayIcon::ActivationReason reason)
+    {
         switch (reason)
         {
         case QSystemTrayIcon::Context:
@@ -557,46 +704,87 @@ void MainWindow::setupTrayIcon()
         }
     });
 
-    trayConnectAction = new QAction("连接服务器", this);
-    trayProfileMenu = new QMenu("配置选择", this);
-    trayShowAction = new QAction("显示主界面", this);
-    trayCloseAction = new QAction("退出 " + QApplication::applicationName(), this);
     trayMenu = new QMenu(this);
-    trayMenu->addAction(trayConnectAction);
+    trayIcon->setContextMenu(trayMenu);
+    refreshTrayMenu();
+    trayIcon->show();
+}
+
+void MainWindow::refreshTrayMenu()
+{
+    if (trayMenu == nullptr)
+    {
+        return;
+    }
+
+    trayMenu->clear();
+
+    const QStringList allIds = profileService->allProfileIds();
+    for (const QString &profileId : allIds)
+    {
+        const ConnectionState state = connectionManager->state(profileId);
+        const bool active = connectionManager->isActive(profileId);
+        QSettings *profileSettings = profileService->settingsFor(profileId);
+        const int socksPort = profileSettings != nullptr
+            ? profileSettings->value("ZJUConnect/SOCKS5Port").toInt()
+            : 0;
+
+        const QString text = QStringLiteral("%1 %2 (:%3) — %4")
+            .arg(
+                trayStateMarker(state),
+                profileService->displayName(profileId)
+            )
+            .arg(socksPort)
+            .arg(active ? QStringLiteral("断开") : QStringLiteral("连接"));
+        QAction *toggleAction = trayMenu->addAction(text);
+        connect(toggleAction, &QAction::triggered, this, [this, profileId]()
+        {
+            connectionUiController->toggleProfile(profileId);
+        });
+    }
+
     trayMenu->addSeparator();
-    trayMenu->addMenu(trayProfileMenu);
+    trayDisconnectAllAction = trayMenu->addAction(QStringLiteral("全部断开"));
+    trayDisconnectAllAction->setEnabled(connectionManager->hasAnyActiveSession());
+    connect(trayDisconnectAllAction, &QAction::triggered, this, [this]()
+    {
+        connectionUiController->disconnectAll();
+    });
+
     trayMenu->addSeparator();
-    trayMenu->addAction(trayShowAction);
-    trayMenu->addAction(trayCloseAction);
-    connect(trayConnectAction, &QAction::triggered, this, [&]() { ui->pushButton1->click(); });
-    connect(trayShowAction, &QAction::triggered, this, [&]() {
+    trayShowAction = trayMenu->addAction(QStringLiteral("显示主界面"));
+    connect(trayShowAction, &QAction::triggered, this, [this]()
+    {
         show();
         setWindowState(Qt::WindowState::WindowActive);
         setFocus();
     });
+
+    trayCloseAction = trayMenu->addAction(
+        QStringLiteral("退出 ") + QApplication::applicationName()
+    );
     connect(trayCloseAction, &QAction::triggered, this, &MainWindow::gracefullyQuit);
-    trayIcon->setContextMenu(trayMenu);
-    trayIcon->show();
 }
 
 void MainWindow::setupProfileMenu()
 {
-    // 务必在 setupTrayIcon 之后调用，以确保 trayProfileMenu 已正确初始化
     ui->profileMenu->addSeparator();
     newProfileAction = ui->profileMenu->addAction("新建配置");
-    renameProfileAction = ui->profileMenu->addAction("重命名当前配置");
-    deleteProfileAction = ui->profileMenu->addAction("删除当前配置");
+    renameProfileAction = ui->profileMenu->addAction("重命名当前选中配置");
+    deleteProfileAction = ui->profileMenu->addAction("删除当前选中配置");
     ui->profileMenu->addSeparator();
 
     connect(
         ui->configurationGuideAction,
         &QAction::triggered,
         this,
-        &MainWindow::openConfigurationGuide
+        [this]() { openConfigurationGuideForProfile(selectedProfileId); }
     );
     connect(newProfileAction, &QAction::triggered, this, &MainWindow::createProfile);
-    connect(renameProfileAction, &QAction::triggered, this, &MainWindow::renameCurrentProfile);
-    connect(deleteProfileAction, &QAction::triggered, this, &MainWindow::deleteCurrentProfile);
+    connect(renameProfileAction, &QAction::triggered, this,
+            [this]() { renameProfile(selectedProfileId); });
+    connect(deleteProfileAction, &QAction::triggered, this,
+            [this]() { deleteProfile(selectedProfileId); });
 
     refreshProfileMenu();
 }
@@ -626,126 +814,57 @@ void MainWindow::refreshProfileMenu()
         }
     }
 
-    QActionGroup *switchGroup = new QActionGroup(ui->profileMenu);
-    QActionGroup *traySwitchGroup = nullptr;
+    auto *selectGroup = new QActionGroup(ui->profileMenu);
+    selectGroup->setExclusive(true);
 
-    if (trayProfileMenu != nullptr)
+    for (const QString &profileId : profileService->allProfileIds())
     {
-        trayProfileMenu->clear();
-        traySwitchGroup = new QActionGroup(trayProfileMenu);
-        traySwitchGroup->setExclusive(true);
-    }
-
-    switchGroup->setExclusive(true);
-    QAction *action = ui->profileMenu->addAction("默认");
-    action->setCheckable(true);
-    action->setChecked(currentProfileId.isEmpty());
-    switchGroup->addAction(action);
-    connect(action, &QAction::triggered, this, [this]()
-    {
-        switchProfile("");
-    });
-    if (trayProfileMenu != nullptr)
-    {
-        QAction *trayAction = trayProfileMenu->addAction("默认");
-        trayAction->setCheckable(true);
-        trayAction->setChecked(currentProfileId.isEmpty());
-        traySwitchGroup->addAction(trayAction);
-        connect(trayAction, &QAction::triggered, this, [this]()
-        {
-            switchProfile("");
-        });
-    }
-
-    for (const QString &profileId : profileService->profiles())
-    {
-        QAction *action = ui->profileMenu->addAction(profileId);
+        const ConnectionState state = connectionManager->state(profileId);
+        const QString label = QStringLiteral("%1 %2")
+            .arg(trayStateMarker(state), profileService->displayName(profileId));
+        QAction *action = ui->profileMenu->addAction(label);
         action->setCheckable(true);
-        action->setChecked(
-            !profileService->usesOverrideConfiguration()
-            && profileId == currentProfileId
-        );
-        switchGroup->addAction(action);
+        action->setChecked(profileId == selectedProfileId);
+        selectGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, profileId]()
         {
-            switchProfile(profileId);
+            selectProfile(profileId);
         });
-
-        if (trayProfileMenu != nullptr)
-        {
-            QAction *trayAction = trayProfileMenu->addAction(profileId);
-            trayAction->setCheckable(true);
-            trayAction->setChecked(
-                !profileService->usesOverrideConfiguration()
-                && profileId == currentProfileId
-            );
-            traySwitchGroup->addAction(trayAction);
-            connect(trayAction, &QAction::triggered, this, [this, profileId]()
-            {
-                switchProfile(profileId);
-            });
-        }
     }
 
-    const bool currentProfileIsManaged =
-        !currentProfileId.isEmpty()
-        && !profileService->usesOverrideConfiguration();
-    renameProfileAction->setEnabled(currentProfileIsManaged);
-    deleteProfileAction->setEnabled(currentProfileIsManaged);
+    const bool selectedIsManaged =
+        !selectedProfileId.isEmpty()
+        && !profileService->usesOverrideConfiguration()
+        && !connectionManager->isActive(selectedProfileId);
+    renameProfileAction->setEnabled(selectedIsManaged);
+    deleteProfileAction->setEnabled(selectedIsManaged);
 }
 
-bool MainWindow::switchProfile(const QString &profileId)
+void MainWindow::selectProfile(const QString &profileId)
 {
+    if (selectedProfileId == profileId)
+    {
+        return;
+    }
+
     if (!profileService->usesOverrideConfiguration()
-        && profileId == currentProfileId)
+        && profileService->allProfileIds().contains(profileId))
     {
-        return true;
+        profileService->switchTo(profileId);
     }
 
-    if (connectionSession != nullptr && connectionSession->isActive())
-    {
-        QMessageBox::warning(this, "切换失败", "请先断开 VPN 连接，再切换配置。");
-        refreshProfileMenu();
-        return false;
-    }
-
-    if (settingWindow != nullptr)
-    {
-        settingWindow->close();
-    }
-
-    if (!profileService->switchTo(profileId))
-    {
-        refreshProfileMenu();
-        return false;
-    }
-    settings = profileService->settings();
-    authenticationDialogs->setSettings(settings);
-    currentProfileId = profileService->currentProfileId();
-
-    upgradeSettings();
-    updateVersionInfo();
-    resetZjuConnectUi();
-    clearLog();
+    selectedProfileId = profileId;
+    refreshAllProfileCards();
     refreshProfileMenu();
-
-    qInfo().noquote() << "已切换到配置：" + currentProfileId;
-    return true;
 }
 
 void MainWindow::createProfile()
 {
-    if (connectionSession != nullptr && connectionSession->isActive())
-    {
-        QMessageBox::warning(this, "新建失败", "请先断开 VPN 连接，再新建配置。");
-        return;
-    }
-
     bool ok = false;
     const QString name = QInputDialog::getText(
         this,
         "新建配置",
-        "请输入配置名称：\n（仅支持字母、数字、下划线和连字符）",
+        "请输入配置名称：\n（仅支持字母、数字、下划线和连字符，新建后将自动分配错开端口）",
         QLineEdit::Normal,
         "",
         &ok
@@ -755,101 +874,145 @@ void MainWindow::createProfile()
         return;
     }
 
-    if (settingWindow != nullptr)
-    {
-        settingWindow->close();
-    }
-
-    const QString newProfileId = profileService->createAndSwitch(name);
+    const QString newProfileId =
+        profileService->createProfileFrom(name, selectedProfileId);
     if (newProfileId.isEmpty())
     {
         QMessageBox::critical(this, "创建失败", "无法创建新配置。");
         return;
     }
 
-    settings = profileService->settings();
-    currentProfileId = profileService->currentProfileId();
-    authenticationDialogs->setSettings(settings);
-    upgradeSettings();
-    updateVersionInfo();
-    resetZjuConnectUi();
-    updateVersionInfo();
-    clearLog();
-    refreshProfileMenu();
+    upgradeSettingsForProfile(newProfileId);
+
+    QSettings *newSettings = profileService->settingsFor(newProfileId);
+    const int socksPort = newSettings ? newSettings->value("ZJUConnect/SOCKS5Port").toInt() : 0;
+    const int httpPort = newSettings ? newSettings->value("ZJUConnect/HTTPPort").toInt() : 0;
+
+    selectProfile(newProfileId);
+    qInfo().noquote()
+        << QStringLiteral("已创建配置「%1」（自动分配 SOCKS5 端口 %2，HTTP 端口 %3）")
+               .arg(newProfileId)
+               .arg(socksPort)
+               .arg(httpPort);
 
     promptConfigurationGuide(
+        newProfileId,
         "配置已创建",
-        "配置 \"" + newProfileId + "\" 已创建，是否现在使用配置引导完成设置？"
+        QStringLiteral(
+            "配置 \"%1\" 已创建（SOCKS5 :%2，HTTP :%3）。\n是否现在使用配置引导完成服务器与账号设置？"
+        ).arg(newProfileId).arg(socksPort).arg(httpPort)
     );
 }
 
-void MainWindow::openConfigurationGuide()
+void MainWindow::openSettingsForProfile(const QString &profileId)
 {
-    if (connectionSession != nullptr && connectionSession->isActive())
+    QSettings *profileSettings = profileService->settingsFor(profileId);
+    if (profileSettings == nullptr)
     {
-        QMessageBox::warning(
-            this,
-            "无法修改配置",
-            "请先断开 VPN 连接，再使用配置引导。"
-        );
+        QMessageBox::warning(this, "设置", "无法加载该配置文件。");
         return;
     }
 
+    selectProfile(profileId);
     if (settingWindow != nullptr)
     {
         settingWindow->close();
     }
 
-    const QString oldServerAddress =
-        settings->value("ZJUConnect/ServerAddress").toString();
-    const int oldServerPort =
-        settings->value("ZJUConnect/ServerPort").toInt();
-    const QString oldProtocol =
-        settings->value("ZJUConnect/Protocol").toString();
-    const QString oldAuthType =
-        settings->value("ZJUConnect/AuthType").toString();
-    const QString oldEasyConnectAuthType =
-        settings->value("ZJUConnect/EasyConnectAuthType").toString();
-    const QString oldLoginDomain =
-        settings->value("ZJUConnect/LoginDomain").toString();
-    const QString oldLoginUrl =
-        settings->value("ZJUConnect/LoginURL").toString();
+    settingWindow = new SettingWindow(
+        this,
+        profileSettings,
+        profileId,
+        profileService->displayName(profileId),
+        connectionManager->isActive(profileId)
+    );
+    connect(settingWindow, &SettingWindow::settingsApplied, this,
+            [this](const QString &updatedId)
+            {
+                refreshProfileCard(updatedId);
+                refreshTrayMenu();
+            });
+    settingWindow->show();
+}
 
-    ConfigurationGuideDialog guide(this, settings);
+void MainWindow::openConfigurationGuideForProfile(const QString &profileId)
+{
+    const QString displayName = profileService->displayName(profileId);
+    if (connectionManager->isActive(profileId))
+    {
+        QMessageBox::warning(
+            this,
+            "无法修改配置",
+            QStringLiteral("请先断开配置「%1」的 VPN 连接，再使用配置引导。").arg(displayName)
+        );
+        return;
+    }
+
+    QSettings *profileSettings = profileService->settingsFor(profileId);
+    if (profileSettings == nullptr)
+    {
+        QMessageBox::warning(this, "配置引导", "无法加载该配置文件。");
+        return;
+    }
+
+    if (settingWindow != nullptr && settingWindow->targetProfileId() == profileId)
+    {
+        settingWindow->close();
+    }
+
+    const QString oldServerAddress =
+        profileSettings->value("ZJUConnect/ServerAddress").toString();
+    const int oldServerPort =
+        profileSettings->value("ZJUConnect/ServerPort").toInt();
+    const QString oldProtocol =
+        profileSettings->value("ZJUConnect/Protocol").toString();
+    const QString oldAuthType =
+        profileSettings->value("ZJUConnect/AuthType").toString();
+    const QString oldEasyConnectAuthType =
+        profileSettings->value("ZJUConnect/EasyConnectAuthType").toString();
+    const QString oldLoginDomain =
+        profileSettings->value("ZJUConnect/LoginDomain").toString();
+    const QString oldLoginUrl =
+        profileSettings->value("ZJUConnect/LoginURL").toString();
+
+    ConfigurationGuideDialog guide(this, profileSettings);
+    guide.setWindowTitle(QStringLiteral("配置引导 - ") + displayName);
     if (guide.exec() != QDialog::Accepted)
     {
         return;
     }
-    guide.applyTo(*settings);
+    guide.applyTo(*profileSettings);
 
     const bool authenticationSettingsChanged =
-        oldServerAddress != settings->value("ZJUConnect/ServerAddress").toString()
-        || oldServerPort != settings->value("ZJUConnect/ServerPort").toInt()
-        || oldProtocol != settings->value("ZJUConnect/Protocol").toString()
-        || oldAuthType != settings->value("ZJUConnect/AuthType").toString()
+        oldServerAddress != profileSettings->value("ZJUConnect/ServerAddress").toString()
+        || oldServerPort != profileSettings->value("ZJUConnect/ServerPort").toInt()
+        || oldProtocol != profileSettings->value("ZJUConnect/Protocol").toString()
+        || oldAuthType != profileSettings->value("ZJUConnect/AuthType").toString()
         || oldEasyConnectAuthType
-            != settings->value("ZJUConnect/EasyConnectAuthType").toString()
-        || oldLoginDomain != settings->value("ZJUConnect/LoginDomain").toString()
-        || oldLoginUrl != settings->value("ZJUConnect/LoginURL").toString();
+            != profileSettings->value("ZJUConnect/EasyConnectAuthType").toString()
+        || oldLoginDomain != profileSettings->value("ZJUConnect/LoginDomain").toString()
+        || oldLoginUrl != profileSettings->value("ZJUConnect/LoginURL").toString();
     if (authenticationSettingsChanged)
     {
-        ApplicationPaths::clearClientData(currentProfileId);
+        ApplicationPaths::clearClientData(profileId);
     }
 
-    resetZjuConnectUi();
-    clearLog();
-    qInfo().noquote() << "已通过配置引导更新当前配置";
+    refreshProfileCard(profileId);
+    refreshTrayMenu();
+    qInfo().noquote() << QStringLiteral("已通过配置引导更新配置「%1」").arg(displayName);
 }
 
 void MainWindow::promptFirstLaunchGuide()
 {
     promptConfigurationGuide(
+        selectedProfileId,
         "欢迎使用 EZ4Connect",
         "检测到这是首次启动，是否现在配置 VPN 服务器？"
     );
 }
 
 void MainWindow::promptConfigurationGuide(
+    const QString &profileId,
     const QString &windowTitle,
     const QString &text
 )
@@ -871,14 +1034,37 @@ void MainWindow::promptConfigurationGuide(
 
     if (messageBox.clickedButton() == startButton)
     {
-        openConfigurationGuide();
+        openConfigurationGuideForProfile(profileId);
     }
 }
 
-void MainWindow::renameCurrentProfile()
+void MainWindow::renameProfile(const QString &profileId)
 {
+    if (profileId.isEmpty() || profileService->usesOverrideConfiguration())
+    {
+        QMessageBox::warning(this, "重命名失败", "默认配置或自定义参数配置不可重命名。");
+        return;
+    }
+
+    if (connectionManager->isActive(profileId))
+    {
+        QMessageBox::warning(
+            this,
+            "重命名失败",
+            QStringLiteral("请先断开配置「%1」的 VPN 连接，再重命名。").arg(profileId)
+        );
+        return;
+    }
+
     bool ok = false;
-    QString name = QInputDialog::getText(this, "重命名配置", "请输入新配置名称：\n（仅支持字母、数字、下划线）", QLineEdit::Normal, currentProfileId, &ok);
+    const QString name = QInputDialog::getText(
+        this,
+        "重命名配置",
+        "请输入新配置名称：\n（仅支持字母、数字、下划线和连字符）",
+        QLineEdit::Normal,
+        profileId,
+        &ok
+    );
     if (!ok)
     {
         return;
@@ -890,46 +1076,55 @@ void MainWindow::renameCurrentProfile()
         QMessageBox::warning(this, "重命名失败", "配置名称不能为空。");
         return;
     }
-    if (normalizedName == currentProfileId)
+    if (normalizedName == profileId)
     {
-        return;
-    }
-    if (connectionSession != nullptr && connectionSession->isActive())
-    {
-        QMessageBox::warning(this, "重命名失败", "请先断开 VPN 连接，再重命名配置。");
         return;
     }
 
-    if (settingWindow != nullptr)
+    if (settingWindow != nullptr && settingWindow->targetProfileId() == profileId)
     {
         settingWindow->close();
     }
-    if (!profileService->renameCurrent(normalizedName))
+
+    if (!connectionManager->renameInactiveSession(profileId, normalizedName)
+        || !profileService->renameProfile(profileId, normalizedName))
     {
         QMessageBox::warning(this, "重命名失败", "目标配置已存在，或当前配置不可重命名。");
         return;
     }
 
-    currentProfileId = profileService->currentProfileId();
-    settings = profileService->settings();
-    authenticationDialogs->setSettings(settings);
-    updateVersionInfo();
+    if (selectedProfileId == profileId)
+    {
+        selectedProfileId = normalizedName;
+    }
+    rebuildProfileCards();
+    refreshLogFilterCombo();
     refreshProfileMenu();
-    clearLog();
-    qInfo().noquote() << "当前配置已重命名为：" + currentProfileId;
+    refreshTrayMenu();
+    qInfo().noquote() << QStringLiteral("配置「%1」已重命名为「%2」").arg(profileId, normalizedName);
 }
 
-void MainWindow::deleteCurrentProfile()
+void MainWindow::deleteProfile(const QString &profileId)
 {
-    if (currentProfileId.isEmpty())
+    if (profileId.isEmpty())
     {
         QMessageBox::warning(this, "删除失败", "默认配置不可删除。");
         return;
     }
 
+    if (connectionManager->isActive(profileId))
+    {
+        QMessageBox::warning(
+            this,
+            "删除失败",
+            QStringLiteral("请先断开配置「%1」的 VPN 连接，再删除。").arg(profileId)
+        );
+        return;
+    }
+
     QMessageBox messageBox(this);
     messageBox.setWindowTitle("删除配置");
-    messageBox.setText("确认删除当前配置 \"" + currentProfileId + "\" 吗？");
+    messageBox.setText("确认删除配置 \"" + profileId + "\" 吗？");
     messageBox.addButton(QMessageBox::Yes)->setText("是");
     messageBox.addButton(QMessageBox::No)->setText("否");
     messageBox.setDefaultButton(QMessageBox::No);
@@ -938,59 +1133,131 @@ void MainWindow::deleteCurrentProfile()
         return;
     }
 
-    const QString removedProfileId = currentProfileId;
-    if (connectionSession != nullptr && connectionSession->isActive())
-    {
-        QMessageBox::warning(this, "删除失败", "请先断开 VPN 连接，再删除配置。");
-        return;
-    }
-    if (settingWindow != nullptr)
+    if (settingWindow != nullptr && settingWindow->targetProfileId() == profileId)
     {
         settingWindow->close();
     }
-    if (!profileService->removeCurrentAndSwitchToDefault())
+
+    connectionManager->removeInactiveSession(profileId);
+    if (!profileService->removeProfile(profileId))
     {
         QMessageBox::warning(this, "删除失败", "无法删除该配置文件。");
         return;
     }
 
-    currentProfileId = profileService->currentProfileId();
-    settings = profileService->settings();
-    authenticationDialogs->setSettings(settings);
-    upgradeSettings();
-    updateVersionInfo();
-    resetZjuConnectUi();
-    clearLog();
+    if (selectedProfileId == profileId)
+    {
+        selectedProfileId = profileService->currentProfileId();
+    }
+    rebuildProfileCards();
+    refreshLogFilterCombo();
     refreshProfileMenu();
-    qInfo().noquote() << "已删除配置：" + removedProfileId;
+    refreshTrayMenu();
+    qInfo().noquote() << "已删除配置：" + profileId;
 }
 
-void MainWindow::upgradeSettings()
+void MainWindow::setDeviceTrust(const QString &profileId, bool trusted)
 {
-    const SettingsMigrationAction action = SettingsMigrator::prepare(*settings);
+    QSettings *profileSettings = profileService->settingsFor(profileId);
+    if (profileSettings == nullptr)
+    {
+        return;
+    }
+    const QString displayName = profileService->displayName(profileId);
+    const QString actionName = trusted ? QStringLiteral("设置授信设备") : QStringLiteral("取消授信设备");
+
+    try
+    {
+        DeviceTrust::set(
+            this,
+            profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString(),
+            profileSettings->value("ZJUConnect/ServerAddress").toString(),
+            profileSettings->value("ZJUConnect/ServerPort").toInt(),
+            profileId,
+            trusted
+        );
+        qInfo().noquote() << QStringLiteral("[%1] %2成功").arg(displayName, actionName);
+        QMessageBox::information(
+            this,
+            "成功",
+            QStringLiteral("配置「%1」已%2").arg(displayName, actionName)
+        );
+    }
+    catch (const std::runtime_error &e)
+    {
+        qWarning().noquote()
+            << QStringLiteral("[%1] %2失败：%3").arg(displayName, actionName, QString(e.what()));
+        QMessageBox::critical(
+            this,
+            "错误",
+            QStringLiteral("配置「%1」%2失败：\n%3").arg(displayName, actionName, QString(e.what()))
+        );
+    }
+}
+
+void MainWindow::clearClientDataForProfile(const QString &profileId)
+{
+    const QString displayName = profileService->displayName(profileId);
+    QMessageBox messageBox(this);
+    messageBox.setWindowTitle("清理登录缓存");
+    messageBox.setText(QStringLiteral("是否清理配置「%1」的登录缓存？").arg(displayName));
+
+    messageBox.addButton(QMessageBox::Yes)->setText("是");
+    messageBox.addButton(QMessageBox::No)->setText("否");
+    messageBox.setDefaultButton(QMessageBox::Yes);
+
+    if (messageBox.exec() == QMessageBox::No)
+    {
+        return;
+    }
+
+    ApplicationPaths::clearClientData(profileId);
+    qInfo().noquote() << QStringLiteral("已清理配置「%1」的登录缓存").arg(displayName);
+}
+
+void MainWindow::upgradeAllProfileSettings()
+{
+    for (const QString &profileId : profileService->allProfileIds())
+    {
+        upgradeSettingsForProfile(profileId);
+    }
+}
+
+void MainWindow::upgradeSettingsForProfile(const QString &profileId)
+{
+    QSettings *profileSettings = profileService->settingsFor(profileId);
+    if (profileSettings == nullptr)
+    {
+        return;
+    }
+
+    const SettingsMigrationAction action = SettingsMigrator::prepare(*profileSettings);
     if (action == SettingsMigrationAction::MigrateAutoStart)
     {
         profileService->migrateAutoStartSetting(
-            settings->value("Common/AutoStart", false).toBool()
+            profileSettings->value("Common/AutoStart", false).toBool()
         );
     }
     else if (action == SettingsMigrationAction::RecommendReset)
     {
-        QMessageBox msgBox;
+        QMessageBox msgBox(this);
         msgBox.setText("存在配置更新");
-        msgBox.setInformativeText("建议恢复默认设置，以使用优化的配置。\n\n是否恢复默认设置？");
+        msgBox.setInformativeText(
+            QStringLiteral("配置「%1」建议恢复默认设置，以使用优化的配置。\n\n是否恢复默认设置？")
+                .arg(profileService->displayName(profileId))
+        );
         msgBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
         msgBox.setDefaultButton(QMessageBox::Cancel);
 
         const bool reset = msgBox.exec() == QMessageBox::Ok;
-        SettingsMigrator::finish(*settings, reset);
+        SettingsMigrator::finish(*profileSettings, reset);
         if (reset)
         {
             QMessageBox::information(this, "完成", "已恢复默认设置。");
         }
         return;
     }
-    SettingsMigrator::finish(*settings, false);
+    SettingsMigrator::finish(*profileSettings, false);
 }
 
 void MainWindow::updateVersionInfo()
@@ -1001,10 +1268,13 @@ void MainWindow::updateVersionInfo()
         "UI 版本：" + versionInfo.uiVersion + "（最新：" + versionInfo.uiLatest + "）\n"
         "核心版本：" + versionInfo.coreVersion + "（最新：" + versionInfo.coreLatest + "）"
     );
-    updateProfileSummary();
 }
 
-void MainWindow::showNotification(const QString &title, const QString &content, QSystemTrayIcon::MessageIcon icon)
+void MainWindow::showNotification(
+    const QString &title,
+    const QString &content,
+    QSystemTrayIcon::MessageIcon icon
+)
 {
     disconnect(trayIcon, &QSystemTrayIcon::messageClicked, nullptr, nullptr);
     trayIcon->showMessage(
@@ -1025,28 +1295,33 @@ void MainWindow::showNotification(const QString &title, const QString &content, 
 
 void MainWindow::cleanUpWhenQuit()
 {
-    // 保存配置
-    if (settings->value("Common/ConfigVersion", 0).toInt() <=
-        ApplicationConstants::ConfigVersion)
+    for (const QString &profileId : profileService->allProfileIds())
     {
-        settings->setValue(
-            "Common/ConfigVersion",
-            ApplicationConstants::ConfigVersion
-        );
+        QSettings *profileSettings = profileService->settingsFor(profileId);
+        if (profileSettings == nullptr)
+        {
+            continue;
+        }
+        if (profileSettings->value("Common/ConfigVersion", 0).toInt() <=
+            ApplicationConstants::ConfigVersion)
+        {
+            profileSettings->setValue(
+                "Common/ConfigVersion",
+                ApplicationConstants::ConfigVersion
+            );
+        }
+        profileSettings->sync();
     }
-    settings->sync();
 
-    // 清除系统代理
     coordinator->prepareForShutdown();
 }
 
 void MainWindow::gracefullyQuit()
 {
-    if (connectionSession != nullptr && connectionSession->isActive())
+    if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
     {
-        connect(connectionSession, &ConnectionSession::finished, qApp,
-                [](ZJU_ERROR) { QApplication::quit(); });
-        ui->pushButton1->click();
+        quittingInProgress = true;
+        connectionUiController->disconnectAll();
     }
     else
     {

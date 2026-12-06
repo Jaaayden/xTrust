@@ -1,17 +1,20 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
-#include <QMainWindow>
-#include <QSystemTrayIcon>
 #include <QCloseEvent>
-#include <QSettings>
+#include <QList>
+#include <QMainWindow>
+#include <QMap>
 #include <QPointer>
+#include <QSettings>
+#include <QSystemTrayIcon>
 
-#include "application/connectionsession.h"
+#include "application/applicationlogger.h"
+#include "application/connectionmanager.h"
 #include "application/profileservice.h"
 #include "application/systemproxysession.h"
-#include "presentation/dialogs/settingwindow/settingwindow.h"
 #include "presentation/coordinators/authdialogcoordinator.h"
+#include "presentation/dialogs/settingwindow/settingwindow.h"
 #include "presentation/main/mainwindowcoordinator.h"
 
 namespace Ui
@@ -19,9 +22,9 @@ namespace Ui
     class MainWindow;
 }
 
-class ApplicationLogger;
 class ApplicationLogFile;
 class ConnectionUiController;
+class ProfileCardWidget;
 class UpdateChecker;
 
 class MainWindow : public QMainWindow
@@ -38,26 +41,38 @@ public:
     ~MainWindow() override;
 
 public slots:
-
     void cleanUpWhenQuit();
 
 protected:
     void closeEvent(QCloseEvent *e) override;
-
     void changeEvent(QEvent *event) override;
 
 private:
-    void upgradeSettings();
+    struct LogRecord
+    {
+        bool isProfileScoped = false;
+        QString profileId;
+        QString text;
+    };
+
+    void upgradeAllProfileSettings();
+    void upgradeSettingsForProfile(const QString &profileId);
 
     void clearLog();
-
-    void resetZjuConnectUi();
+    void appendLogRecord(
+        bool isProfileScoped,
+        const QString &profileId,
+        const QString &entry
+    );
+    void renderFilteredLogs();
+    bool matchesLogFilter(const LogRecord &record) const;
+    void refreshLogFilterCombo();
 
     void applyColorScheme(Qt::ColorScheme scheme);
-
-    void updateConnectionState(ConnectionState state);
-
-    void updateProfileSummary();
+    void rebuildProfileCards();
+    void refreshAllProfileCards();
+    void refreshProfileCard(const QString &profileId);
+    void refreshActiveSummary();
 
     void showNotification(
         const QString &title,
@@ -66,56 +81,55 @@ private:
     );
 
     void updateVersionInfo();
-
     void setupTrayIcon();
-
+    void refreshTrayMenu();
     void setupProfileMenu();
-
     void refreshProfileMenu();
 
-    bool switchProfile(const QString &profileId);
-
+    void selectProfile(const QString &profileId);
     void createProfile();
-
-    void openConfigurationGuide();
-
+    void openSettingsForProfile(const QString &profileId);
+    void openConfigurationGuideForProfile(const QString &profileId);
     void promptConfigurationGuide(
+        const QString &profileId,
         const QString &windowTitle,
         const QString &text
     );
-
     void promptFirstLaunchGuide();
 
-    void renameCurrentProfile();
-
-    void deleteCurrentProfile();
+    void renameProfile(const QString &profileId);
+    void deleteProfile(const QString &profileId);
+    void setDeviceTrust(const QString &profileId, bool trusted);
+    void clearClientDataForProfile(const QString &profileId);
 
     void gracefullyQuit();
 
     Ui::MainWindow *ui;
-    QSystemTrayIcon *trayIcon;
-    QMenu *trayMenu;
-    QMenu *trayProfileMenu;
-    QAction *trayConnectAction;
-    QAction *trayShowAction;
-    QAction *trayCloseAction;
-    QAction *newProfileAction;
-    QAction *renameProfileAction;
-    QAction *deleteProfileAction;
-    ConnectionSession *connectionSession = nullptr;
+    QSystemTrayIcon *trayIcon = nullptr;
+    QMenu *trayMenu = nullptr;
+    QAction *trayDisconnectAllAction = nullptr;
+    QAction *trayShowAction = nullptr;
+    QAction *trayCloseAction = nullptr;
+    QAction *newProfileAction = nullptr;
+    QAction *renameProfileAction = nullptr;
+    QAction *deleteProfileAction = nullptr;
+
+    ConnectionManager *connectionManager = nullptr;
     SystemProxySession *systemProxySession = nullptr;
     AuthDialogCoordinator *authenticationDialogs = nullptr;
-    ConnectionUiController *connectionUiController;
-    MainWindowCoordinator *coordinator;
-    ApplicationLogger *applicationLogger;
-    ApplicationLogFile *applicationLogFile;
-    UpdateChecker *updateChecker;
-    QSettings *settings;
-    ProfileService *profileService;
-    QString currentProfileId;
+    ConnectionUiController *connectionUiController = nullptr;
+    MainWindowCoordinator *coordinator = nullptr;
+    ApplicationLogger *applicationLogger = nullptr;
+    ApplicationLogFile *applicationLogFile = nullptr;
+    UpdateChecker *updateChecker = nullptr;
+    ProfileService *profileService = nullptr;
+
+    QString selectedProfileId;
+    QMap<QString, ProfileCardWidget *> profileCards;
+    QList<LogRecord> logEntries;
+    bool quittingInProgress = false;
 
     QPointer<SettingWindow> settingWindow;
-
 };
 
 #endif //MAINWINDOW_H

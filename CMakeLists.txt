@@ -36,11 +36,13 @@ set(SOURCE_FILES
     main.cpp
     presentation/main/mainwindow.cpp
     presentation/main/mainwindowcoordinator.cpp
+    presentation/main/profilecardwidget.cpp
     presentation/coordinators/authdialogcoordinator.cpp
     presentation/coordinators/connectionuicontroller.cpp
     application/applicationlogger.cpp
     application/commandlineoptions.cpp
     application/coreprocess.h
+    application/connectionmanager.cpp
     application/connectionsession.cpp
     application/profileservice.cpp
     application/settingsmigrator.cpp
@@ -52,6 +54,7 @@ set(SOURCE_FILES
     infrastructure/coreprocess/devicetrust.cpp
     infrastructure/coreprocess/coreoutputbuffer.cpp
     infrastructure/coreprocess/coreoutputparser.cpp
+    core/connectionconflict.cpp
     core/connectionsessionstate.cpp
     infrastructure/logging/applicationlogfile.cpp
     infrastructure/platform/autostart.cpp
@@ -230,10 +233,31 @@ if(BUILD_TESTING)
     add_executable(profileservice_test
         tests/profileservice_test.cpp
         application/profileservice.cpp
+        core/connectionconflict.cpp
     )
     target_include_directories(profileservice_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(profileservice_test Qt::Core)
     add_test(NAME profileservice_test COMMAND profileservice_test)
+
+    add_executable(connectionconflict_test
+        tests/connectionconflict_test.cpp
+        core/connectionconflict.cpp
+    )
+    target_include_directories(connectionconflict_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(connectionconflict_test Qt::Core)
+    add_test(NAME connectionconflict_test COMMAND connectionconflict_test)
+
+    add_executable(connectionmanager_test
+        tests/connectionmanager_test.cpp
+        application/coreprocess.h
+        application/connectionmanager.cpp
+        application/connectionsession.cpp
+        core/connectionconflict.cpp
+        core/connectionsessionstate.cpp
+    )
+    target_include_directories(connectionmanager_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(connectionmanager_test Qt::Core)
+    add_test(NAME connectionmanager_test COMMAND connectionmanager_test)
 
     add_executable(profilemanager_test
         tests/profilemanager_test.cpp
@@ -271,6 +295,23 @@ if(BUILD_TESTING)
     target_link_libraries(graphcaptchawindow_test Qt::Core Qt::Gui Qt::Widgets)
     add_test(NAME graphcaptchawindow_test COMMAND graphcaptchawindow_test)
     set_tests_properties(graphcaptchawindow_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    add_executable(authdialogcoordinator_test
+        tests/authdialogcoordinator_test.cpp
+        presentation/coordinators/authdialogcoordinator.cpp
+        presentation/presentationhelpers.cpp
+        presentation/dialogs/loginwindow/loginwindow.cpp
+        presentation/dialogs/sudowindow/sudowindow.cpp
+        presentation/dialogs/graphcaptchawindow/graphcaptchawindow.cpp
+        presentation/dialogs/graphcaptchawindow/captchacanvas.cpp
+        presentation/dialogs/ssologinwebview/ssologinwebview.cpp
+    )
+    target_include_directories(authdialogcoordinator_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(authdialogcoordinator_test Qt::Core Qt::Gui Qt::Widgets Qt::WebEngineWidgets)
+    add_test(NAME authdialogcoordinator_test COMMAND authdialogcoordinator_test)
+    set_tests_properties(authdialogcoordinator_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

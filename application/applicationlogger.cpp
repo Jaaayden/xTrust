@@ -7,8 +7,6 @@
 #include <QRecursiveMutex>
 #include <QThread>
 
-#include <cstdio>
-
 namespace
 {
 ApplicationLogger *messageHandlerTarget = nullptr;
@@ -71,19 +69,31 @@ ApplicationLogger::~ApplicationLogger()
     writeStandardOutput("=== Log ended at " + currentTimestamp() + " ===");
 }
 
-void ApplicationLogger::appendMessage(const QString &prefix, const QString &message)
+void ApplicationLogger::appendMessage(
+    const QString &prefix,
+    const QString &message,
+    bool isProfileScoped,
+    const QString &profileId
+)
 {
     if (QThread::currentThread() != thread())
     {
         QMetaObject::invokeMethod(
             this,
-            [this, prefix, message]() { appendMessage(prefix, message); },
+            [this, prefix, message, isProfileScoped, profileId]()
+            {
+                appendMessage(prefix, message, isProfileScoped, profileId);
+            },
             Qt::QueuedConnection
         );
         return;
     }
 
-    publishEntry(prefix + " " + currentTimestamp() + " " + message.trimmed());
+    publishEntry(
+        prefix + " " + currentTimestamp() + " " + message.trimmed(),
+        isProfileScoped,
+        profileId
+    );
 }
 
 void ApplicationLogger::appendCoreOutput(const QString &output)
@@ -106,6 +116,48 @@ void ApplicationLogger::appendCoreOutput(const QString &output)
     publishEntry(lines.join('\n'));
 }
 
+void ApplicationLogger::appendCoreOutput(
+    const QString &profileId,
+    const QString &displayName,
+    const QString &output
+)
+{
+    if (QThread::currentThread() != thread())
+    {
+        QMetaObject::invokeMethod(
+            this,
+            [this, profileId, displayName, output]()
+            {
+                appendCoreOutput(profileId, displayName, output);
+            },
+            Qt::QueuedConnection
+        );
+        return;
+    }
+
+    const QString linePrefix = displayName.isEmpty()
+        ? QStringLiteral("[CORE] ")
+        : QStringLiteral("[CORE][%1] ").arg(displayName);
+    QStringList lines = output.split('\n', Qt::KeepEmptyParts);
+    for (QString &line : lines)
+    {
+        line.prepend(linePrefix);
+    }
+    publishEntry(lines.join('\n'), true, profileId);
+}
+
+void ApplicationLogger::appendProfileInfo(
+    const QString &profileId,
+    const QString &displayName,
+    const QString &message
+)
+{
+    const QString scopedMessage = displayName.isEmpty()
+        ? message
+        : QStringLiteral("[%1] %2").arg(displayName, message);
+    appendMessage(QStringLiteral("[INFO]"), scopedMessage, true, profileId);
+}
+
 void ApplicationLogger::qtMessageHandler(
     QtMsgType type,
     const QMessageLogContext &context,
@@ -126,9 +178,14 @@ void ApplicationLogger::appendQtMessage(QtMsgType type, const QString &message)
     appendMessage("[" + messageTypeName(type) + "]", message);
 }
 
-void ApplicationLogger::publishEntry(const QString &entry)
+void ApplicationLogger::publishEntry(
+    const QString &entry,
+    bool isProfileScoped,
+    const QString &profileId
+)
 {
     emit entryAdded(entry);
+    emit taggedEntryAdded(isProfileScoped, profileId, entry);
     writeStandardOutput(entry);
 }
 

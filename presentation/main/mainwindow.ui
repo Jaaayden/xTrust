@@ -6,14 +6,14 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>822</width>
-    <height>583</height>
+    <width>940</width>
+    <height>620</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>600</width>
-    <height>400</height>
+    <width>740</width>
+    <height>460</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -105,7 +105,7 @@
         <item>
          <widget class="QLabel" name="applicationSubtitleLabel">
           <property name="text">
-           <string>支持 aTrust 与 EasyConnect 协议</string>
+           <string>支持多 VPN 并发连接 · aTrust 与 EasyConnect 协议</string>
           </property>
          </widget>
         </item>
@@ -125,9 +125,19 @@
        </spacer>
       </item>
       <item>
+       <widget class="QPushButton" name="newProfilePushButton">
+        <property name="toolTip">
+         <string>基于当前选中配置新建配置（自动分配错开端口）</string>
+        </property>
+        <property name="text">
+         <string>新建配置</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="guidePushButton">
         <property name="toolTip">
-         <string>打开配置引导</string>
+         <string>为当前选中配置打开配置引导</string>
         </property>
         <property name="text">
          <string>配置引导</string>
@@ -137,7 +147,7 @@
       <item>
        <widget class="QPushButton" name="settingPushButton">
         <property name="toolTip">
-         <string>打开完整设置</string>
+         <string>打开当前选中配置的完整设置</string>
         </property>
         <property name="text">
          <string>设置</string>
@@ -155,13 +165,13 @@
        <widget class="QFrame" name="controlPanel">
         <property name="minimumSize">
          <size>
-          <width>280</width>
+          <width>360</width>
           <height>0</height>
          </size>
         </property>
         <property name="maximumSize">
          <size>
-          <width>336</width>
+          <width>430</width>
           <height>16777215</height>
          </size>
         </property>
@@ -170,60 +180,48 @@
         </property>
         <layout class="QVBoxLayout" name="controlLayout">
          <property name="spacing">
-          <number>12</number>
+          <number>10</number>
          </property>
          <property name="leftMargin">
-          <number>16</number>
+          <number>14</number>
          </property>
          <property name="topMargin">
-          <number>16</number>
+          <number>14</number>
          </property>
          <property name="rightMargin">
-          <number>16</number>
+          <number>14</number>
          </property>
          <property name="bottomMargin">
-          <number>16</number>
+          <number>14</number>
          </property>
          <item>
-          <widget class="QLabel" name="connectionEyebrowLabel">
-           <property name="text">
-            <string>VPN 连接</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <layout class="QHBoxLayout" name="statusLayout">
+          <layout class="QHBoxLayout" name="controlHeaderLayout">
            <property name="spacing">
-            <number>9</number>
+            <number>8</number>
            </property>
            <item>
-            <widget class="QLabel" name="statusIndicator">
-             <property name="minimumSize">
-              <size>
-               <width>10</width>
-               <height>10</height>
-              </size>
+            <layout class="QVBoxLayout" name="controlTitleLayout">
+             <property name="spacing">
+              <number>2</number>
              </property>
-             <property name="maximumSize">
-              <size>
-               <width>10</width>
-               <height>10</height>
-              </size>
-             </property>
-             <property name="text">
-              <string/>
-             </property>
-            </widget>
+             <item>
+              <widget class="QLabel" name="connectionEyebrowLabel">
+               <property name="text">
+                <string>VPN 配置列表</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="activeSummaryLabel">
+               <property name="text">
+                <string>暂无活动连接</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </item>
            <item>
-            <widget class="QLabel" name="statusTitleLabel">
-             <property name="text">
-              <string>尚未连接</string>
-             </property>
-            </widget>
-           </item>
-           <item>
-            <spacer name="statusSpacer">
+            <spacer name="controlHeaderSpacer">
              <property name="orientation">
               <enum>Qt::Orientation::Horizontal</enum>
              </property>
@@ -235,93 +233,80 @@
              </property>
             </spacer>
            </item>
+           <item>
+            <widget class="QPushButton" name="disconnectAllPushButton">
+             <property name="enabled">
+              <bool>false</bool>
+             </property>
+             <property name="toolTip">
+              <string>断开所有正在运行的 VPN 连接</string>
+             </property>
+             <property name="text">
+              <string>全部断开</string>
+             </property>
+            </widget>
+           </item>
           </layout>
          </item>
          <item>
-          <widget class="QLabel" name="statusDetailLabel">
-           <property name="text">
-            <string>连接后即可访问网络资源。</string>
-           </property>
-           <property name="wordWrap">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="pushButton1">
-           <property name="minimumSize">
-            <size>
-             <width>0</width>
-             <height>48</height>
-            </size>
-           </property>
-           <property name="text">
-            <string>连接服务器</string>
-           </property>
-           <property name="default">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="pushButton2">
-           <property name="minimumSize">
-            <size>
-             <width>0</width>
-             <height>42</height>
-            </size>
-           </property>
-           <property name="text">
-            <string>设置系统代理</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QFrame" name="controlDivider">
+          <widget class="QScrollArea" name="profileScrollArea">
            <property name="frameShape">
-            <enum>QFrame::Shape::HLine</enum>
+            <enum>QFrame::Shape::NoFrame</enum>
            </property>
-           <property name="frameShadow">
-            <enum>QFrame::Shadow::Sunken</enum>
+           <property name="widgetResizable">
+            <bool>true</bool>
            </property>
+           <widget class="QWidget" name="profileScrollContents">
+            <property name="geometry">
+             <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>330</width>
+              <height>380</height>
+             </rect>
+            </property>
+            <layout class="QVBoxLayout" name="profileListLayout">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>2</number>
+             </property>
+             <property name="rightMargin">
+              <number>2</number>
+             </property>
+             <property name="bottomMargin">
+              <number>2</number>
+             </property>
+             <item>
+              <spacer name="profileListBottomSpacer">
+               <property name="orientation">
+                <enum>Qt::Orientation::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
           </widget>
          </item>
          <item>
-          <widget class="QLabel" name="profileEyebrowLabel">
+          <widget class="QLabel" name="surgeHintLabel">
            <property name="text">
-            <string>当前配置</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="profileNameLabel">
-           <property name="text">
-            <string>默认</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="profileDetailLabel">
-           <property name="text">
-            <string>EasyConnect · 等待连接</string>
+            <string>多连接配合 Surge 分流时，建议关闭 TUN 与系统代理</string>
            </property>
            <property name="wordWrap">
             <bool>true</bool>
            </property>
           </widget>
-         </item>
-         <item>
-          <spacer name="controlBottomSpacer">
-           <property name="orientation">
-            <enum>Qt::Orientation::Vertical</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>20</width>
-             <height>40</height>
-            </size>
-           </property>
-          </spacer>
          </item>
          <item>
           <widget class="QLabel" name="qqGroupLabel">
@@ -394,6 +379,19 @@
             </spacer>
            </item>
            <item>
+            <widget class="QComboBox" name="logFilterComboBox">
+             <property name="minimumSize">
+              <size>
+               <width>110</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="toolTip">
+              <string>按配置筛选显示的运行日志</string>
+             </property>
+            </widget>
+           </item>
+           <item>
             <widget class="QPushButton" name="openLogPushButton">
              <property name="toolTip">
               <string>在系统中打开完整日志文件</string>
@@ -431,7 +429,7 @@
             <bool>true</bool>
            </property>
            <property name="maximumBlockCount">
-            <number>1000</number>
+            <number>1500</number>
            </property>
            <property name="placeholderText">
             <string>连接日志将在这里显示</string>
@@ -450,7 +448,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>822</width>
+     <width>940</width>
      <height>21</height>
     </rect>
    </property>
@@ -564,13 +562,15 @@
   </action>
  </widget>
  <tabstops>
+  <tabstop>newProfilePushButton</tabstop>
   <tabstop>guidePushButton</tabstop>
   <tabstop>settingPushButton</tabstop>
-  <tabstop>pushButton1</tabstop>
-  <tabstop>pushButton2</tabstop>
-  <tabstop>logPlainTextEdit</tabstop>
+  <tabstop>disconnectAllPushButton</tabstop>
+  <tabstop>logFilterComboBox</tabstop>
+  <tabstop>openLogPushButton</tabstop>
   <tabstop>copyLogPushButton</tabstop>
   <tabstop>clearLogPushButton</tabstop>
+  <tabstop>logPlainTextEdit</tabstop>
  </tabstops>
  <resources>
   <include location="../../resource.qrc"/>

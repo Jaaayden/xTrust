@@ -31,11 +31,12 @@ infrastructure -------+
 
 ## 主要流程
 
-- `MainWindowCoordinator` 是主界面的组合入口，并维护 VPN 与系统代理之间的生命周期联动。
-- `ConnectionUiController` 处理连接、断开、系统代理按钮及错误展示。
-- `AuthDialogCoordinator` 管理登录、sudo、验证码、TOTP 和 SSO 对话框。
-- `ConnectionSession` 负责核心进程、重连和连接状态，不依赖具体 `QProcess` 实现。
-- `ProfileService` 持有当前配置上下文，`SettingsMigrator` 负责配置版本迁移。
+- `MainWindowCoordinator` 是主界面的组合入口，并维护多 VPN 会话与全局系统代理所有权之间的生命周期联动。
+- `ConnectionUiController` 处理各配置的连接、断开、系统代理切换、自动连接调度及错误展示。
+- `AuthDialogCoordinator` 按配置队列化管理登录、sudo、验证码、TOTP 和隔离 Cookie 的 SSO 对话框。
+- `ConnectionManager` 调度并隔离多个并发 `ConnectionSession` 实例，并在启动前校验端口与 TUN 模式互斥约束（规则位于 `core/connectionconflict`）。
+- `ConnectionSession` 负责单个核心进程、重连和连接状态，不依赖具体 `QProcess` 实现。
+- `ProfileService` 缓存并管理多份配置上下文，支持新建配置时自动分配不冲突端口，`SettingsMigrator` 负责配置版本迁移。
 
 新增代码应按“变化原因”归位：界面行为放入 `presentation`，用例状态放入
 `application`，平台或文件 I/O 放入 `infrastructure`，可独立验证的连接规则放入

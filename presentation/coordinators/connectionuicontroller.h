@@ -2,18 +2,18 @@
 #define CONNECTIONUICONTROLLER_H
 
 #include <QObject>
+#include <QString>
 #include <QSystemTrayIcon>
 
 #include <functional>
+#include <optional>
 
 #include "core/connectionerror.h"
 
-class QAction;
 class ApplicationLogger;
 class AuthDialogCoordinator;
-class ConnectionSession;
-class QPushButton;
-class QSettings;
+class ConnectionManager;
+class ProfileService;
 class SystemProxySession;
 class QWidget;
 
@@ -22,8 +22,8 @@ class ConnectionUiController : public QObject
     Q_OBJECT
 
 public:
-    using SettingsProvider = std::function<QSettings *()>;
-    using ProfileIdProvider = std::function<QString()>;
+    using ProxyOwnerGetter = std::function<std::optional<QString>()>;
+    using ProxyOwnerSetter = std::function<void(const std::optional<QString> &)>;
     using NotificationHandler = std::function<void(
         const QString &title,
         const QString &content,
@@ -32,39 +32,49 @@ public:
 
     ConnectionUiController(
         QWidget *parentWidget,
-        QPushButton *connectButton,
-        QPushButton *proxyButton,
-        QAction *trayConnectAction,
-        ConnectionSession *connectionSession,
+        ProfileService *profileService,
+        ConnectionManager *connectionManager,
         SystemProxySession *systemProxySession,
         AuthDialogCoordinator *authenticationDialogs,
         ApplicationLogger *applicationLogger,
-        SettingsProvider settingsProvider,
-        ProfileIdProvider profileIdProvider,
+        ProxyOwnerGetter proxyOwnerGetter,
+        ProxyOwnerSetter proxyOwnerSetter,
         NotificationHandler notificationHandler,
         QObject *parent = nullptr
     );
 
+    void connectProfile(const QString &profileId);
+    void disconnectProfile(const QString &profileId);
+    void toggleProfile(const QString &profileId);
+    void disconnectAll();
+    void toggleSystemProxy(const QString &profileId);
+    void connectAutoStartProfiles(
+        bool forceConnectSelected,
+        const QString &selectedProfileId
+    );
+
 private:
-    void handleConnectClicked();
-    void handleProxyClicked();
     void startConnection(
+        const QString &profileId,
         const QString &username,
         const QString &password,
         const QString &phone = QString()
     );
-    void showConnectionError(ZJU_ERROR error);
-    QSettings *settings() const;
+    void enableSystemProxyFor(
+        const QString &profileId,
+        bool skipExternalConflictPrompt = false
+    );
+    void showConnectionError(const QString &displayName, ZJU_ERROR error);
+    QString displayName(const QString &profileId) const;
 
     QWidget *parentWidget;
-    QPushButton *connectButton;
-    QPushButton *proxyButton;
-    QAction *trayConnectAction;
-    ConnectionSession *connectionSession;
+    ProfileService *profileService;
+    ConnectionManager *connectionManager;
     SystemProxySession *systemProxySession;
     AuthDialogCoordinator *authenticationDialogs;
-    SettingsProvider settingsProvider;
-    ProfileIdProvider profileIdProvider;
+    ApplicationLogger *applicationLogger;
+    ProxyOwnerGetter proxyOwnerGetter;
+    ProxyOwnerSetter proxyOwnerSetter;
     NotificationHandler notificationHandler;
 };
 

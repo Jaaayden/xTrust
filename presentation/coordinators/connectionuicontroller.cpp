@@ -1,19 +1,18 @@
 #include "connectionuicontroller.h"
 
-#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
-#include <QDebug>
 #include <QMessageBox>
-#include <QPushButton>
 #include <QSettings>
 #include <QWidget>
 
 #include <utility>
 
 #include "application/applicationlogger.h"
-#include "application/connectionsession.h"
+#include "application/connectionmanager.h"
+#include "application/profileservice.h"
 #include "application/systemproxysession.h"
+#include "core/connectionconflict.h"
 #include "infrastructure/coreprocess/coreexecutable.h"
 #include "infrastructure/platform/privileges.h"
 #include "infrastructure/settings/settingsprofileloader.h"
@@ -21,63 +20,79 @@
 
 ConnectionUiController::ConnectionUiController(
     QWidget *parentWidget,
-    QPushButton *connectButton,
-    QPushButton *proxyButton,
-    QAction *trayConnectAction,
-    ConnectionSession *connectionSession,
+    ProfileService *profileService,
+    ConnectionManager *connectionManager,
     SystemProxySession *systemProxySession,
     AuthDialogCoordinator *authenticationDialogs,
     ApplicationLogger *applicationLogger,
-    SettingsProvider settingsProvider,
-    ProfileIdProvider profileIdProvider,
+    ProxyOwnerGetter proxyOwnerGetter,
+    ProxyOwnerSetter proxyOwnerSetter,
     NotificationHandler notificationHandler,
     QObject *parent
 )
     : QObject(parent),
       parentWidget(parentWidget),
-      connectButton(connectButton),
-      proxyButton(proxyButton),
-      trayConnectAction(trayConnectAction),
-      connectionSession(connectionSession),
+      profileService(profileService),
+      connectionManager(connectionManager),
       systemProxySession(systemProxySession),
       authenticationDialogs(authenticationDialogs),
-      settingsProvider(std::move(settingsProvider)),
-      profileIdProvider(std::move(profileIdProvider)),
+      applicationLogger(applicationLogger),
+      proxyOwnerGetter(std::move(proxyOwnerGetter)),
+      proxyOwnerSetter(std::move(proxyOwnerSetter)),
       notificationHandler(std::move(notificationHandler))
 {
-    connectButton->setText("连接服务器");
-    trayConnectAction->setText("连接服务器");
-    proxyButton->setText("设置系统代理");
-    proxyButton->hide();
-
     connect(
-        connectionSession,
-        &ConnectionSession::outputRead,
-        applicationLogger,
-        &ApplicationLogger::appendCoreOutput
+        connectionManager,
+        &ConnectionManager::outputRead,
+        this,
+        [this](const QString &profileId, const QString &output)
+        {
+            this->applicationLogger->appendCoreOutput(
+                profileId,
+                displayName(profileId),
+                output
+            );
+        }
     );
     connect(
-        connectionSession,
-        &ConnectionSession::savedSudoPasswordRejected,
+        connectionManager,
+        &ConnectionManager::savedSudoPasswordRejected,
         this,
-        []() { qWarning().noquote() << "sudo 密码可能有误，不使用记住的密码"; }
+        [this](const QString &profileId)
+        {
+            this->applicationLogger->appendProfileInfo(
+                profileId,
+                displayName(profileId),
+                QStringLiteral("sudo 密码可能有误，不使用记住的密码")
+            );
+        }
     );
     connect(
         authenticationDialogs,
         &AuthDialogCoordinator::loginSubmitted,
         this,
-        [this](const QString &username, const QString &password, bool saveDetails)
+        [this](
+            const QString &profileId,
+            const QString &username,
+            const QString &password,
+            bool saveDetails
+        )
         {
+            QSettings *settings = this->profileService->settingsFor(profileId);
+            if (settings == nullptr)
+            {
+                return;
+            }
             if (saveDetails)
             {
-                settings()->setValue("Credential/Username", username);
-                settings()->setValue(
+                settings->setValue("Credential/Username", username);
+                settings->setValue(
                     "Credential/Password",
                     QString(password.toUtf8().toBase64())
                 );
-                settings()->sync();
+                settings->sync();
             }
-            startConnection(username, password);
+            startConnection(profileId, username, password);
         }
     );
     connect(
@@ -85,24 +100,31 @@ ConnectionUiController::ConnectionUiController(
         &AuthDialogCoordinator::phoneNumberSubmitted,
         this,
         [this](
+            const QString &profileId,
             const QString &countryCode,
             const QString &phoneNumber,
             bool saveDetails
         )
         {
+            QSettings *settings = this->profileService->settingsFor(profileId);
+            if (settings == nullptr)
+            {
+                return;
+            }
             if (saveDetails)
             {
-                settings()->setValue("ZJUConnect/PhoneCountryCode", countryCode);
-                settings()->setValue("ZJUConnect/PhoneNumber", phoneNumber);
-                settings()->sync();
+                settings->setValue("ZJUConnect/PhoneCountryCode", countryCode);
+                settings->setValue("ZJUConnect/PhoneNumber", phoneNumber);
+                settings->sync();
             }
 
             const QString username =
-                settings()->value("Credential/Username", "").toString();
+                settings->value("Credential/Username", "").toString();
             const QString password = QByteArray::fromBase64(
-                settings()->value("Credential/Password", "").toString().toUtf8()
+                settings->value("Credential/Password", "").toString().toUtf8()
             );
             startConnection(
+                profileId,
                 username,
                 password,
                 countryCode + "-" + phoneNumber
@@ -110,100 +132,183 @@ ConnectionUiController::ConnectionUiController(
         }
     );
     connect(
-        connectionSession,
-        &ConnectionSession::reconnectScheduled,
+        connectionManager,
+        &ConnectionManager::reconnectScheduled,
         this,
-        [](int) { qInfo().noquote() << "正在尝试重新连接..."; }
-    );
-    connect(
-        connectionSession,
-        &ConnectionSession::finished,
-        this,
-        [this](ZJU_ERROR error)
+        [this](const QString &profileId, int)
         {
-            qInfo().noquote() << "VPN 断开！";
-            if (error != ZJU_ERROR::NONE)
-            {
-                this->notificationHandler(
-                    "VPN",
-                    "VPN 意外断开！",
-                    QSystemTrayIcon::MessageIcon::Warning
-                );
-            }
-            this->connectButton->setText("连接服务器");
-            this->trayConnectAction->setText("连接服务器");
-            this->proxyButton->hide();
-            if (this->connectionSession->state() != ConnectionState::Interrupted)
-            {
-                showConnectionError(error);
-            }
+            this->applicationLogger->appendProfileInfo(
+                profileId,
+                displayName(profileId),
+                QStringLiteral("正在尝试重新连接...")
+            );
         }
     );
     connect(
-        connectButton,
-        &QPushButton::clicked,
+        connectionManager,
+        &ConnectionManager::finished,
         this,
-        &ConnectionUiController::handleConnectClicked
+        [this](const QString &profileId, ZJU_ERROR error)
+        {
+            this->authenticationDialogs->cancelPendingForProfile(profileId);
+            const QString name = displayName(profileId);
+            this->applicationLogger->appendProfileInfo(
+                profileId,
+                name,
+                QStringLiteral("VPN 断开！")
+            );
+            if (error != ZJU_ERROR::NONE)
+            {
+                this->notificationHandler(
+                    QStringLiteral("VPN - ") + name,
+                    QStringLiteral("配置「%1」意外断开！").arg(name),
+                    QSystemTrayIcon::MessageIcon::Warning
+                );
+            }
+            if (this->connectionManager->state(profileId) != ConnectionState::Interrupted)
+            {
+                showConnectionError(name, error);
+            }
+        }
     );
-    connect(
-        proxyButton,
-        &QPushButton::clicked,
-        this,
-        &ConnectionUiController::handleProxyClicked
-    );
-
 }
 
-QSettings *ConnectionUiController::settings() const
+QString ConnectionUiController::displayName(const QString &profileId) const
 {
-    return settingsProvider();
+    return profileService->displayName(profileId);
 }
 
-void ConnectionUiController::handleConnectClicked()
+void ConnectionUiController::toggleProfile(const QString &profileId)
 {
-    if (connectionSession->isActive())
+    if (connectionManager->isActive(profileId))
     {
-        connectionSession->stop();
+        disconnectProfile(profileId);
+    }
+    else
+    {
+        connectProfile(profileId);
+    }
+}
+
+void ConnectionUiController::disconnectProfile(const QString &profileId)
+{
+    authenticationDialogs->cancelPendingForProfile(profileId);
+    connectionManager->stopSession(profileId);
+}
+
+void ConnectionUiController::disconnectAll()
+{
+    for (const QString &profileId : connectionManager->activeProfileIds())
+    {
+        authenticationDialogs->cancelPendingForProfile(profileId);
+    }
+    connectionManager->stopAll();
+}
+
+void ConnectionUiController::connectProfile(const QString &profileId)
+{
+    if (connectionManager->isActive(profileId))
+    {
         return;
     }
 
-    if (settings()->contains("ZJUConnect/ServerAddress") &&
-        settings()->value("ZJUConnect/ServerAddress").toString().isEmpty())
+    QSettings *settings = profileService->settingsFor(profileId);
+    if (settings == nullptr)
     {
-        QMessageBox::critical(parentWidget, "错误", "服务器地址不能为空");
+        QMessageBox::critical(parentWidget, "错误", "无法读取配置文件。");
         return;
     }
 
-    const QString username = settings()->value("Credential/Username", "").toString();
+    const QString name = displayName(profileId);
+
+    if (settings->contains("ZJUConnect/ServerAddress") &&
+        settings->value("ZJUConnect/ServerAddress").toString().trimmed().isEmpty())
+    {
+        QMessageBox::critical(
+            parentWidget,
+            "错误",
+            QStringLiteral("配置「%1」的服务器地址不能为空。").arg(name)
+        );
+        return;
+    }
+
+    const QString username = settings->value("Credential/Username", "").toString();
     const QString password = QByteArray::fromBase64(
-        settings()->value("Credential/Password", "").toString().toUtf8()
+        settings->value("Credential/Password", "").toString().toUtf8()
     );
     const QString protocol =
-        settings()->value("ZJUConnect/Protocol", "easyconnect").toString();
+        settings->value("ZJUConnect/Protocol", "easyconnect").toString();
     const QString authType =
-        settings()->value("ZJUConnect/AuthType", "psw").toString();
-    const QString easyconnectAuthType = settings()->value(
+        settings->value("ZJUConnect/AuthType", "psw").toString();
+    const QString easyconnectAuthType = settings->value(
         "ZJUConnect/EasyConnectAuthType",
-        settings()->value("Credential/CertFile", "").toString().isEmpty()
+        settings->value("Credential/CertFile", "").toString().isEmpty()
             ? "password"
             : "certificate"
     ).toString();
 
     if (protocol == "easyconnect"
         && easyconnectAuthType == "certificate"
-        && settings()->value("Credential/CertFile", "").toString().isEmpty())
+        && settings->value("Credential/CertFile", "").toString().isEmpty())
     {
         QMessageBox::information(
             parentWidget,
             "需要配置证书",
-            "当前配置选择了证书认证。\n"
-            "请通过“文件 → 配置引导”选择证书文件。"
+            QStringLiteral("配置「%1」选择了证书认证。\n请通过“配置引导”或“设置”选择证书文件。").arg(name)
         );
         return;
     }
 
+    // Check port & TUN conflicts before prompting for credentials.
+    const ConnectionProfile candidateProfile =
+        SettingsProfileLoader::load(*settings, profileId, username, password);
+    QList<ActiveSessionDescriptor> activeDescriptors;
+    for (const QString &activeId : connectionManager->activeProfileIds())
+    {
+        if (QSettings *activeSettings = profileService->settingsFor(activeId))
+        {
+            activeDescriptors.append({
+                activeId,
+                displayName(activeId),
+                SettingsProfileLoader::load(*activeSettings, activeId, {}, {})
+            });
+        }
+    }
+    const ConnectionConflict precheck = checkConnectionConflict(
+        {profileId, name, candidateProfile},
+        activeDescriptors
+    );
+    if (precheck.hasConflict())
+    {
+        QString detail;
+        switch (precheck.kind)
+        {
+        case ConflictKind::SelfPortConflict:
+            detail = QStringLiteral("配置「%1」的 %2 与 %3 使用了相同的本地端口 %4，请修改后再连接。")
+                         .arg(name, precheck.service, precheck.otherService)
+                         .arg(precheck.port);
+            break;
+        case ConflictKind::PortConflict:
+            detail = QStringLiteral(
+                "端口 %1（%2）已被正在运行的配置「%3」（%4）占用。\n\n"
+                "请在配置「%5」的设置中修改端口后重试。"
+            ).arg(precheck.port).arg(precheck.service, precheck.conflictingDisplayName, precheck.otherService, name);
+            break;
+        case ConflictKind::TunModeConflict:
+            detail = QStringLiteral(
+                "配置「%1」当前已启用 TUN 模式，同时连接多个 VPN 时最多只能有一个配置启用 TUN 模式。\n\n"
+                "若需配合 Surge 等代理软件同时分流多个 VPN，请关闭各配置的 TUN 模式，仅使用 SOCKS5 代理。"
+            ).arg(precheck.conflictingDisplayName);
+            break;
+        case ConflictKind::None:
+            break;
+        }
+        QMessageBox::warning(parentWidget, "无法同时连接", detail);
+        return;
+    }
+
 #if defined(Q_OS_WIN)
-    if (settings()->value("ZJUConnect/TUNMode").toBool() &&
+    if (settings->value("ZJUConnect/TUNMode").toBool() &&
         !Privileges::isElevated())
     {
         if (Privileges::relaunchElevated())
@@ -227,11 +332,11 @@ void ConnectionUiController::handleConnectClicked()
         (protocol == "easyconnect" && easyconnectAuthType != "certificate");
     if (protocol == "atrust" && authType == "smsCheckCode")
     {
-        QString countryCode = settings()
+        QString countryCode = settings
             ->value("ZJUConnect/PhoneCountryCode", "86")
             .toString()
             .trimmed();
-        const QString phoneNumber = settings()
+        const QString phoneNumber = settings
             ->value("ZJUConnect/PhoneNumber", "")
             .toString()
             .trimmed();
@@ -241,50 +346,105 @@ void ConnectionUiController::handleConnectClicked()
             {
                 countryCode = "86";
             }
-            authenticationDialogs->requestPhoneNumber(countryCode, phoneNumber);
+            authenticationDialogs->requestPhoneNumber(profileId, countryCode, phoneNumber);
             return;
         }
     }
     if (passwordLogin && (username.isEmpty() || password.isEmpty()))
     {
-        authenticationDialogs->requestLogin(username, password);
+        authenticationDialogs->requestLogin(profileId, username, password);
         return;
     }
-    startConnection(username, password);
+    startConnection(profileId, username, password);
 }
 
-void ConnectionUiController::handleProxyClicked()
+void ConnectionUiController::toggleSystemProxy(const QString &profileId)
 {
     if (systemProxySession->isBusy())
     {
         return;
     }
-    if (systemProxySession->isEnabled())
+
+    if (!connectionManager->isActive(profileId))
+    {
+        QMessageBox::information(
+            parentWidget,
+            "无法设置系统代理",
+            "请先连接该配置，再将其设为系统代理。"
+        );
+        return;
+    }
+
+    const std::optional<QString> currentOwner =
+        proxyOwnerGetter ? proxyOwnerGetter() : std::nullopt;
+
+    if (systemProxySession->isEnabled()
+        && currentOwner.has_value()
+        && *currentOwner == profileId)
     {
         systemProxySession->disable();
         return;
     }
 
-    const int httpPort = settings()->value("ZJUConnect/HTTPPort").toInt();
-    const int socksPort = settings()->value("ZJUConnect/SOCKS5Port").toInt();
+    bool switchingOwnedProxy = false;
+    if (systemProxySession->isEnabled()
+        && currentOwner.has_value()
+        && *currentOwner != profileId)
+    {
+        const QMessageBox::StandardButton choice = QMessageBox::question(
+            parentWidget,
+            "切换系统代理",
+            QStringLiteral(
+                "当前系统代理正指向配置「%1」。\n"
+                "是否将其切换为配置「%2」？\n\n"
+                "提示：系统全局代理同时只能指向一个 VPN。若使用 Surge 等工具分流，建议保持关闭系统代理。"
+            ).arg(displayName(*currentOwner), displayName(profileId)),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No
+        );
+        if (choice != QMessageBox::Yes)
+        {
+            return;
+        }
+        switchingOwnedProxy = true;
+    }
+
+    enableSystemProxyFor(profileId, switchingOwnedProxy);
+}
+
+void ConnectionUiController::enableSystemProxyFor(
+    const QString &profileId,
+    bool skipExternalConflictPrompt
+)
+{
+    QSettings *settings = profileService->settingsFor(profileId);
+    if (settings == nullptr)
+    {
+        return;
+    }
+
+    const int httpPort = settings->value("ZJUConnect/HTTPPort").toInt();
+    const int socksPort = settings->value("ZJUConnect/SOCKS5Port").toInt();
     const SystemProxyConfig proxyConfig{
         httpPort,
         socksPort,
-        settings()->value("Common/SystemProxyBypass").toString()
+        settings->value("Common/SystemProxyBypass").toString()
     };
+
     connect(
         systemProxySession,
         &SystemProxySession::conflictCheckFinished,
         this,
-        [this, proxyConfig, httpPort, socksPort](bool conflict)
+        [this, profileId, settings, proxyConfig, httpPort, socksPort, skipExternalConflictPrompt](bool conflict)
         {
-            if (!connectionSession->isActive())
+            if (!connectionManager->isActive(profileId))
             {
                 return;
             }
 
-            if (conflict &&
-                !settings()->value(
+            if (!skipExternalConflictPrompt
+                && conflict
+                && !settings->value(
                     "Common/SuppressProxyOverrideWarning",
                     false
                 ).toBool())
@@ -292,7 +452,7 @@ void ConnectionUiController::handleProxyClicked()
                 QMessageBox messageBox(
                     QMessageBox::Warning,
                     "警告",
-                    "当前已存在系统代理配置（可能是 Clash 或其它代理软件）\n"
+                    "当前已存在系统代理配置（可能是 Surge、Clash 或其它代理软件）\n"
                     "是否覆盖当前系统代理配置？",
                     QMessageBox::Yes | QMessageBox::No,
                     parentWidget
@@ -305,21 +465,33 @@ void ConnectionUiController::handleProxyClicked()
                 }
                 if (dontShowCheckBox->isChecked())
                 {
-                    settings()->setValue(
+                    settings->setValue(
                         "Common/SuppressProxyOverrideWarning",
                         true
                     );
-                    settings()->sync();
+                    settings->sync();
                 }
             }
-            else if (conflict)
+            else if (conflict && !skipExternalConflictPrompt)
             {
-                qInfo().noquote() << "跳过系统代理覆盖警告，因为已设置了不再提示";
+                applicationLogger->appendProfileInfo(
+                    profileId,
+                    displayName(profileId),
+                    QStringLiteral("跳过系统代理覆盖警告，因为已设置了不再提示")
+                );
             }
 
-            qInfo().noquote()
-                << "设置系统代理：HTTP端口 " + QString::number(httpPort)
-                       + "，SOCKS5 端口 " + QString::number(socksPort);
+            if (proxyOwnerSetter)
+            {
+                proxyOwnerSetter(profileId);
+            }
+            applicationLogger->appendProfileInfo(
+                profileId,
+                displayName(profileId),
+                QStringLiteral("设置系统代理：HTTP 端口 %1，SOCKS5 端口 %2")
+                    .arg(httpPort)
+                    .arg(socksPort)
+            );
             systemProxySession->enable(proxyConfig);
         },
         Qt::SingleShotConnection
@@ -327,15 +499,47 @@ void ConnectionUiController::handleProxyClicked()
     systemProxySession->checkConflict(proxyConfig);
 }
 
+void ConnectionUiController::connectAutoStartProfiles(
+    bool forceConnectSelected,
+    const QString &selectedProfileId
+)
+{
+    const QStringList profileIds = profileService->allProfileIds();
+    for (const QString &profileId : profileIds)
+    {
+        QSettings *settings = profileService->settingsFor(profileId);
+        if (settings == nullptr)
+        {
+            continue;
+        }
+
+        const bool autoConnect =
+            settings->value("Common/ConnectAfterStart", false).toBool()
+            || (forceConnectSelected && profileId == selectedProfileId);
+        if (autoConnect)
+        {
+            connectProfile(profileId);
+        }
+    }
+}
+
 void ConnectionUiController::startConnection(
+    const QString &profileId,
     const QString &username,
     const QString &password,
     const QString &phone
 )
 {
+    QSettings *settings = profileService->settingsFor(profileId);
+    if (settings == nullptr)
+    {
+        return;
+    }
+
+    const QString name = displayName(profileId);
     ConnectionProfile profile = SettingsProfileLoader::load(
-        *settings(),
-        profileIdProvider(),
+        *settings,
+        profileId,
         username,
         password
     );
@@ -345,26 +549,55 @@ void ConnectionUiController::startConnection(
     }
     profile.program = CoreExecutable::path();
     const ReconnectPolicy reconnectPolicy{
-        settings()->value("Common/AutoReconnect", false).toBool(),
-        settings()->value("Common/ReconnectTime", 1).toInt() * 1000
+        settings->value("Common/AutoReconnect", false).toBool(),
+        settings->value("Common/ReconnectTime", 1).toInt() * 1000
     };
-    if (!connectionSession->start(profile, reconnectPolicy)
-        || !connectionSession->isActive())
+
+    const ConnectionManager::StartResult result =
+        connectionManager->startSession(profileId, name, profile, reconnectPolicy);
+    if (!result.started)
     {
+        if (!result.errorMessage.isEmpty())
+        {
+            QMessageBox::warning(parentWidget, "无法启动连接", result.errorMessage);
+        }
         return;
     }
 
-    connectButton->setText("断开服务器");
-    trayConnectAction->setText("断开服务器");
-    proxyButton->show();
+    applicationLogger->appendProfileInfo(
+        profileId,
+        name,
+        QStringLiteral("正在启动连接（SOCKS5 :%1，HTTP :%2）")
+            .arg(settings->value("ZJUConnect/SOCKS5Port").toInt())
+            .arg(settings->value("ZJUConnect/HTTPPort").toInt())
+    );
 
-    if (settings()->value("Common/AutoSetProxy", false).toBool())
+    if (settings->value("Common/AutoSetProxy", false).toBool())
     {
-        proxyButton->click();
+        const std::optional<QString> currentOwner =
+            proxyOwnerGetter ? proxyOwnerGetter() : std::nullopt;
+        if (!systemProxySession->isEnabled()
+            && !systemProxySession->isBusy()
+            && !currentOwner.has_value()
+            && connectionManager->activeProfileIds().size() <= 1)
+        {
+            enableSystemProxyFor(profileId);
+        }
+        else
+        {
+            applicationLogger->appendProfileInfo(
+                profileId,
+                name,
+                QStringLiteral("系统代理已由其他连接占用或当前为多连接模式，未自动设置系统代理")
+            );
+        }
     }
 }
 
-void ConnectionUiController::showConnectionError(ZJU_ERROR error)
+void ConnectionUiController::showConnectionError(
+    const QString &displayName,
+    ZJU_ERROR error
+)
 {
     QString message;
     switch (error)
@@ -382,13 +615,13 @@ void ConnectionUiController::showConnectionError(ZJU_ERROR error)
         message = "权限不足！\n请关闭程序，点击右键以管理员身份运行。";
         break;
     case ZJU_ERROR::LISTEN_FAILED:
-        message = "监听失败！\n请关闭占用端口的程序（如残留的 zju-connect.exe），或者监听其它端口。";
+        message = "监听失败！\n请检查对应配置的 SOCKS5/HTTP 端口是否被其他程序占用，或在设置中更换端口。";
         break;
     case ZJU_ERROR::CLIENT_FAILED:
         message = "连接失败！\n可能是响应超时，请检查本地网络配置是否正常，服务器设置是否正确。";
         break;
     case ZJU_ERROR::CAPTCHA_FAILED:
-        message = "登录失败！\n验证码问题，可能是已验证码过期或者有误。";
+        message = "登录失败！\n验证码问题，可能是验证码已过期或者有误。";
         break;
     case ZJU_ERROR::PROGRAM_NOT_FOUND:
         message = "程序未找到！\n请检查核心是否在正确路径下，检查是否解压在当前目录下。";
@@ -408,5 +641,9 @@ void ConnectionUiController::showConnectionError(ZJU_ERROR error)
     case ZJU_ERROR::NONE:
         return;
     }
-    QMessageBox::critical(parentWidget, "错误", message);
+    QMessageBox::critical(
+        parentWidget,
+        QStringLiteral("错误 - ") + displayName,
+        QStringLiteral("配置「%1」出现错误：\n\n%2").arg(displayName, message)
+    );
 }

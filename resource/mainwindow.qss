@@ -1,7 +1,8 @@
 QLabel,
 QPlainTextEdit,
 QMenuBar,
-QMenu {
+QMenu,
+QComboBox {
     font-size: 13px;
 }
 
@@ -34,7 +35,9 @@ QMenu::item {
 #applicationSubtitleLabel,
 #logSubtitleLabel,
 #logHintLabel,
-#supportLabel {
+#supportLabel,
+#surgeHintLabel,
+#qqGroupLabel {
     font-size: 12px;
 }
 
@@ -53,65 +56,107 @@ QMenu::item {
     border-radius: 7px;
 }
 
-#connectionEyebrowLabel,
-#profileEyebrowLabel {
-    font-size: 11px;
+#connectionEyebrowLabel {
+    font-size: 15px;
     font-weight: 600;
 }
 
-#statusTitleLabel {
-    font-size: 24px;
-    font-weight: 600;
+#activeSummaryLabel {
+    font-size: 12px;
 }
 
-#profileNameLabel,
 #logTitleLabel {
     font-size: 17px;
     font-weight: 600;
 }
 
-#statusIndicator {
-    border-radius: 5px;
+#profileScrollArea,
+#profileScrollContents {
+    background: transparent;
 }
 
-QPushButton#guidePushButton,
-QPushButton#settingPushButton,
-QPushButton#pushButton1,
-QPushButton#pushButton2,
-QPushButton#openLogPushButton,
-QPushButton#copyLogPushButton,
-QPushButton#clearLogPushButton {
-    min-height: 34px;
+#profileCard {
     border-width: 1px;
     border-style: solid;
+    border-radius: 7px;
+}
+
+#profileCardStatusDot {
     border-radius: 5px;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 0 14px;
 }
 
-QPushButton#guidePushButton:focus,
-QPushButton#settingPushButton:focus,
-QPushButton#pushButton1:focus,
-QPushButton#pushButton2:focus,
-QPushButton#openLogPushButton:focus,
-QPushButton#copyLogPushButton:focus,
-QPushButton#clearLogPushButton:focus {
-    border-width: 2px;
-}
-
-QPushButton#pushButton1 {
+#profileCardNameLabel {
     font-size: 14px;
     font-weight: 600;
 }
 
-#guidePushButton,
-#settingPushButton,
-#copyLogPushButton,
-#clearLogPushButton,
-#openLogPushButton {
-    min-height: 32px;
+#profileCardDetailLabel,
+#profileCardStatusLabel {
     font-size: 12px;
+}
+
+#profileBadgeLabel,
+#profileBadgeAccentLabel {
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 5px;
+}
+
+QPushButton#newProfilePushButton,
+QPushButton#guidePushButton,
+QPushButton#settingPushButton,
+QPushButton#disconnectAllPushButton,
+QPushButton#openLogPushButton,
+QPushButton#copyLogPushButton,
+QPushButton#clearLogPushButton,
+QComboBox#logFilterComboBox {
+    min-height: 32px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0 12px;
+}
+
+QPushButton#profileCardActionButton,
+QPushButton#profileCardSecondaryButton,
+QToolButton#profileCardMoreButton {
+    min-height: 28px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0 10px;
+}
+
+QToolButton#profileCardMoreButton {
+    padding: 0 7px;
+}
+
+QToolButton#profileCardMoreButton::menu-indicator {
+    image: none;
+    width: 0px;
+}
+
+QPushButton#profileCardActionButton {
+    font-weight: 600;
+    min-width: 48px;
+}
+
+QPushButton#newProfilePushButton:focus,
+QPushButton#guidePushButton:focus,
+QPushButton#settingPushButton:focus,
+QPushButton#disconnectAllPushButton:focus,
+QPushButton#openLogPushButton:focus,
+QPushButton#copyLogPushButton:focus,
+QPushButton#clearLogPushButton:focus,
+QPushButton#profileCardActionButton:focus,
+QPushButton#profileCardSecondaryButton:focus,
+QToolButton#profileCardMoreButton:focus {
+    border-width: 2px;
 }
 
 #logPlainTextEdit {

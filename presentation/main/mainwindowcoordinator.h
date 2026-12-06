@@ -2,9 +2,12 @@
 #define MAINWINDOWCOORDINATOR_H
 
 #include <QObject>
+#include <QString>
+
+#include <optional>
 
 class AuthDialogCoordinator;
-class ConnectionSession;
+class ConnectionManager;
 class ProfileService;
 class SystemProxySession;
 class UpdateChecker;
@@ -22,19 +25,26 @@ public:
     );
 
     ProfileService *profiles() const;
-    ConnectionSession *connection() const;
+    ConnectionManager *connections() const;
     SystemProxySession *systemProxy() const;
     UpdateChecker *updates() const;
     AuthDialogCoordinator *authenticationDialogs() const;
 
+    std::optional<QString> systemProxyOwnerProfileId() const;
+    void setSystemProxyOwnerProfileId(const std::optional<QString> &profileId);
+
     void prepareForShutdown();
+
+signals:
+    void systemProxyOwnerChanged(const std::optional<QString> &ownerProfileId);
 
 private:
     ProfileService *profileService;
-    ConnectionSession *connectionSession;
+    ConnectionManager *connectionManager;
     SystemProxySession *systemProxySession;
     UpdateChecker *updateChecker;
     AuthDialogCoordinator *authenticationCoordinator;
+    std::optional<QString> proxyOwnerProfileId;
 };
 
 #endif // MAINWINDOWCOORDINATOR_H

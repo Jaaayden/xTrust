@@ -2,15 +2,28 @@
 #include "ui_ssologinwebview.h"
 
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QLineEdit>
+#include <QRegularExpression>
+#include <QStandardPaths>
 #include <QToolButton>
-#include <QWebEngineHistory>
-#include <QWebEngineView>
-#include <QWebEnginePage>
-#include <QtWebEngineCore>
 #include <QUrl>
+#include <QWebEnginePage>
+#include <QWebEngineProfile>
+#include <QWebEngineView>
+#include <QtWebEngineCore>
 
-SsoLoginWebView::SsoLoginWebView(QWidget *parent)
+namespace
+{
+QString safeStorageKey(const QString &profileId)
+{
+    QString key = profileId.isEmpty() ? QStringLiteral("default") : profileId;
+    key.replace(QRegularExpression("[^A-Za-z0-9_-]"), "_");
+    return key;
+}
+}
+
+SsoLoginWebView::SsoLoginWebView(QWidget *parent, const QString &profileId)
     : QDialog(parent)
     , ui(new Ui::SsoLoginWebView)
 {
@@ -19,12 +32,39 @@ SsoLoginWebView::SsoLoginWebView(QWidget *parent)
     setAttribute(Qt::WA_DeleteOnClose);
     setModal(true);
 
+    setupProfilePage(profileId);
     setupConnections();
 }
 
 SsoLoginWebView::~SsoLoginWebView()
 {
+    if (webEnginePage != nullptr)
+    {
+        delete webEnginePage;
+        webEnginePage = nullptr;
+    }
     delete ui;
+    if (webEngineProfile != nullptr)
+    {
+        delete webEngineProfile;
+        webEngineProfile = nullptr;
+    }
+}
+
+void SsoLoginWebView::setupProfilePage(const QString &profileId)
+{
+    const QString key = safeStorageKey(profileId);
+    const QString basePath =
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + "/webengine/" + key;
+    QDir().mkpath(basePath);
+
+    webEngineProfile = new QWebEngineProfile(QStringLiteral("ez4connect_") + key);
+    webEngineProfile->setPersistentStoragePath(basePath + "/storage");
+    webEngineProfile->setCachePath(basePath + "/cache");
+
+    webEnginePage = new QWebEnginePage(webEngineProfile);
+    ui->webEngineView->setPage(webEnginePage);
 }
 
 void SsoLoginWebView::setupConnections()
@@ -37,7 +77,7 @@ void SsoLoginWebView::setupConnections()
         if (!loginCompletedEmitted)
         {
             loginCompletedEmitted = true;
-            loginCompleted(QString());
+            emit loginCompleted(QString());
         }
     });
 
@@ -60,7 +100,7 @@ void SsoLoginWebView::setupConnections()
                     if (!loginCompletedEmitted)
                     {
                         loginCompletedEmitted = true;
-                        loginCompleted(request.url().toString());
+                        emit loginCompleted(request.url().toString());
                     }
                     request.reject();
                     this->close();
@@ -113,7 +153,7 @@ void SsoLoginWebView::closeEvent(QCloseEvent *event)
     if (!loginCompletedEmitted)
     {
         loginCompletedEmitted = true;
-        loginCompleted(QString());
+        emit loginCompleted(QString());
     }
 
     QDialog::closeEvent(event);

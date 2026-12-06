@@ -3,6 +3,7 @@
 #include <QLoggingCategory>
 #include <QRegularExpression>
 #include <QThread>
+#include <tuple>
 
 #include "application/applicationlogger.h"
 
@@ -49,6 +50,41 @@ bool publishesQtAndCoreEntries()
     }
     return true;
 }
+
+bool emitsProfileScopedEntries()
+{
+    QList<std::tuple<bool, QString, QString>> tagged;
+    {
+        ApplicationLogger logger;
+        QObject::connect(
+            &logger,
+            &ApplicationLogger::taggedEntryAdded,
+            [&tagged](bool scoped, const QString &id, const QString &entry)
+            {
+                tagged.append({scoped, id, entry});
+            }
+        );
+
+        qInfo().noquote() << "global message";
+        logger.appendCoreOutput("", "默认", "line1\nline2");
+        logger.appendProfileInfo("vpn2", "vpn2", "started");
+        QCoreApplication::processEvents();
+    }
+
+    const bool ok = tagged.size() == 3
+        && !std::get<0>(tagged.at(0))
+        && std::get<0>(tagged.at(1))
+        && std::get<1>(tagged.at(1)) == ""
+        && std::get<2>(tagged.at(1)) == "[CORE][默认] line1\n[CORE][默认] line2"
+        && std::get<0>(tagged.at(2))
+        && std::get<1>(tagged.at(2)) == "vpn2"
+        && std::get<2>(tagged.at(2)).contains("[vpn2] started");
+    if (!ok)
+    {
+        qCritical() << "emitsProfileScopedEntries failed";
+    }
+    return ok;
+}
 }
 
 int main(int argc, char *argv[])
@@ -56,5 +92,5 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("LoggerTest");
     QCoreApplication::setApplicationVersion("1.0");
-    return publishesQtAndCoreEntries() ? 0 : 1;
+    return publishesQtAndCoreEntries() && emitsProfileScopedEntries() ? 0 : 1;
 }

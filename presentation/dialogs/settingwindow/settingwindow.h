@@ -17,9 +17,20 @@ class SettingWindow : public QDialog
 Q_OBJECT
 
 public:
-    explicit SettingWindow(QWidget *parent = nullptr, QSettings *settings = nullptr, const QString &profileId = "");
+    explicit SettingWindow(
+        QWidget *parent = nullptr,
+        QSettings *settings = nullptr,
+        const QString &profileId = "",
+        const QString &displayName = "",
+        bool sessionActive = false
+    );
 
     ~SettingWindow() override;
+
+    QString targetProfileId() const;
+
+signals:
+    void settingsApplied(const QString &profileId);
 
 private:
     void loadSettings();
@@ -32,8 +43,8 @@ private:
     QSettings *settings;
     QString profileId;
 
-    ExtraSettingWindow *extraSettingWindow;
-    AuthInfoWindow *authInfoWindow;
+    ExtraSettingWindow *extraSettingWindow = nullptr;
+    AuthInfoWindow *authInfoWindow = nullptr;
 
     QString tcpPortForwarding;
     QString udpPortForwarding;
