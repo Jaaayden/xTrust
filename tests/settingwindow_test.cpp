@@ -109,6 +109,12 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
             delete window;
             return false;
         }
+        if (!spinBox->suffix().isEmpty())
+        {
+            qCritical() << "SpinBox should not embed unit suffix:" << spinBox->objectName();
+            delete window;
+            return false;
+        }
     }
 
     if (bestNodesSpinBox->isEnabled())

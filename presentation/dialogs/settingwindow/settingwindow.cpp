@@ -75,6 +75,22 @@ void configureSpinBox(QSpinBox *spinBox, int width, QObject *wheelFilter)
     }
 }
 
+QWidget *wrapSpinBoxWithUnit(QSpinBox *spinBox, const QString &unit)
+{
+    auto *container = new QWidget;
+    auto *layout = new QHBoxLayout(container);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+
+    spinBox->setParent(container);
+    auto *unitLabel = new QLabel(unit, container);
+    unitLabel->setProperty("role", QStringLiteral("rowMeta"));
+
+    layout->addWidget(spinBox);
+    layout->addWidget(unitLabel);
+    return container;
+}
+
 bool appendStyleSheet(const QString &path, QString &styleSheet)
 {
     QFile file(path);
@@ -613,18 +629,21 @@ QWidget *SettingWindow::createGeneralPage()
     auto *reconnectControl = new QWidget;
     auto *reconnectControlLayout = new QHBoxLayout(reconnectControl);
     reconnectControlLayout->setContentsMargins(0, 0, 0, 0);
-    reconnectControlLayout->setSpacing(10);
+    reconnectControlLayout->setSpacing(6);
     reconnectTimeSpinBox = new QSpinBox(reconnectControl);
     reconnectTimeSpinBox->setObjectName(QStringLiteral("reconnectTimeSpinBox"));
     reconnectTimeSpinBox->setRange(1, 86400);
-    reconnectTimeSpinBox->setSuffix(QStringLiteral(" 秒"));
     reconnectTimeSpinBox->setEnabled(false);
     configureSpinBox(reconnectTimeSpinBox, InlineSpinBoxWidth, wheelFilter);
+    auto *reconnectUnitLabel = new QLabel(QStringLiteral("秒"), reconnectControl);
+    reconnectUnitLabel->setProperty("role", QStringLiteral("rowMeta"));
     autoReconnectSwitch = new ToggleSwitch(reconnectControl);
     autoReconnectSwitch->setObjectName(QStringLiteral("autoReconnectSwitch"));
     connect(autoReconnectSwitch, &QAbstractButton::toggled,
             reconnectTimeSpinBox, &QWidget::setEnabled);
     reconnectControlLayout->addWidget(reconnectTimeSpinBox);
+    reconnectControlLayout->addWidget(reconnectUnitLabel);
+    reconnectControlLayout->addSpacing(6);
     reconnectControlLayout->addWidget(autoReconnectSwitch);
     addCardRow(
         connectionLayout,
@@ -1140,9 +1159,13 @@ QWidget *SettingWindow::createNetworkPage()
     dnsTTLSpinBox = new QSpinBox;
     dnsTTLSpinBox->setObjectName(QStringLiteral("dnsTTLSpinBox"));
     dnsTTLSpinBox->setRange(0, 86400);
-    dnsTTLSpinBox->setSuffix(QStringLiteral(" 秒"));
     configureSpinBox(dnsTTLSpinBox, StandardSpinBoxWidth, wheelFilter);
-    addCardRow(serverLayout, QStringLiteral("DNS 缓存 TTL"), QString(), dnsTTLSpinBox);
+    addCardRow(
+        serverLayout,
+        QStringLiteral("DNS 缓存 TTL"),
+        QString(),
+        wrapSpinBoxWithUnit(dnsTTLSpinBox, QStringLiteral("秒"))
+    );
 
     // 2. Local Proxy & KeepAlive
     QVBoxLayout *proxyLayout = nullptr;
@@ -1213,7 +1236,6 @@ QWidget *SettingWindow::createNetworkPage()
     updateBestNodesIntervalSpinBox = new QSpinBox;
     updateBestNodesIntervalSpinBox->setObjectName(QStringLiteral("updateBestNodesIntervalSpinBox"));
     updateBestNodesIntervalSpinBox->setRange(0, 2147483647);
-    updateBestNodesIntervalSpinBox->setSuffix(QStringLiteral(" 秒"));
     configureSpinBox(updateBestNodesIntervalSpinBox, StandardSpinBoxWidth, wheelFilter);
     connect(multiLineSwitch, &QAbstractButton::toggled,
             updateBestNodesIntervalSpinBox, &QWidget::setEnabled);
@@ -1221,7 +1243,7 @@ QWidget *SettingWindow::createNetworkPage()
         proxyLayout,
         QStringLiteral("最佳节点测速间隔"),
         QString(),
-        updateBestNodesIntervalSpinBox
+        wrapSpinBoxWithUnit(updateBestNodesIntervalSpinBox, QStringLiteral("秒"))
     );
 
     shadowsocksUrlLineEdit = new QLineEdit;
