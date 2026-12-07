@@ -127,7 +127,7 @@ QMenu::separator {
     font-family: "__MONO_FONT__";
     font-size: 11px;
     font-weight: 500;
-    padding: 2px 8px;
+    padding: 2px 6px;
 }
 
 #profileCardStatusLabel {
@@ -301,7 +301,7 @@ QPushButton#profileCardSecondaryButton {
     border-radius: 8px;
     font-size: 11px;
     font-weight: 500;
-    padding: 0 9px;
+    padding: 0 8px;
 }
 
 QToolButton#profileCardMoreButton {

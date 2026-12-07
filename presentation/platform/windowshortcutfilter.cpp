@@ -5,6 +5,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
+#include <QMainWindow>
 #include <QWidget>
 
 WindowShortcutFilter::WindowShortcutFilter(QObject *parent)
@@ -51,17 +52,19 @@ bool WindowShortcutFilter::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::KeyPress && QApplication::activePopupWidget() == nullptr)
     {
         auto *keyEvent = static_cast<QKeyEvent *>(event);
-        if (auto *activeDialog = qobject_cast<QDialog *>(QApplication::activeWindow()))
+        QWidget *activeWindow = QApplication::activeWindow();
+        if (qobject_cast<QDialog *>(activeWindow) != nullptr
+            || qobject_cast<QMainWindow *>(activeWindow) != nullptr)
         {
             if (isCloseWindowShortcut(keyEvent))
             {
-                activeDialog->close();
+                activeWindow->close();
                 return true;
             }
             if (isMinimizeWindowShortcut(keyEvent)
-                && (activeDialog->windowFlags() & Qt::WindowMinimizeButtonHint))
+                && (activeWindow->windowFlags() & Qt::WindowMinimizeButtonHint))
             {
-                activeDialog->showMinimized();
+                activeWindow->showMinimized();
                 return true;
             }
         }

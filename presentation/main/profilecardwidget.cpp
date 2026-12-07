@@ -86,10 +86,12 @@ ProfileCardWidget::ProfileCardWidget(QWidget *parent)
 {
     setObjectName(QStringLiteral("profileCard"));
     setFrameShape(QFrame::StyledPanel);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumWidth(0);
     setCursor(Qt::PointingHandCursor);
 
     auto *rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(14, 13, 14, 13);
+    rootLayout->setContentsMargins(12, 12, 12, 12);
     rootLayout->setSpacing(8);
 
     // Row 1: status dot + profile name + primary pill toggle + more menu
@@ -165,20 +167,25 @@ ProfileCardWidget::ProfileCardWidget(QWidget *parent)
 
     // Row 3: monospace port chips + status label + ghost settings button
     auto *bottomRow = new QHBoxLayout();
-    bottomRow->setSpacing(6);
+    bottomRow->setSpacing(5);
 
     socksPortChip = new QLabel(this);
     socksPortChip->setObjectName(QStringLiteral("profilePortChip"));
+    socksPortChip->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
 
     httpPortChip = new QLabel(this);
     httpPortChip->setObjectName(QStringLiteral("profilePortChip"));
+    httpPortChip->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
 
     statusLabel = new QLabel(this);
     statusLabel->setObjectName(QStringLiteral("profileCardStatusLabel"));
     statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    statusLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    statusLabel->setMinimumWidth(0);
 
     settingsButton = new QPushButton(QStringLiteral("设置"), this);
     settingsButton->setObjectName(QStringLiteral("profileCardSecondaryButton"));
+    settingsButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     settingsButton->setCursor(Qt::PointingHandCursor);
 
     bottomRow->addWidget(socksPortChip, 0, Qt::AlignVCenter);

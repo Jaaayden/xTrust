@@ -47,8 +47,11 @@ public slots:
     void handleApplicationReopen();
 
 protected:
+    void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *e) override;
     void changeEvent(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 private:
     struct LogRecord
@@ -58,6 +61,7 @@ private:
         QString text;
     };
 
+    bool isPointInDraggableHeader(const QPoint &pos) const;
     void upgradeAllProfileSettings();
     void upgradeSettingsForProfile(const QString &profileId);
 

@@ -429,4 +429,16 @@ if(BUILD_TESTING)
     set_tests_properties(settingwindow_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+
+    add_executable(profilecardwidget_test
+        tests/profilecardwidget_test.cpp
+        presentation/main/profilecardwidget.cpp
+        resource.qrc
+    )
+    target_include_directories(profilecardwidget_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(profilecardwidget_test Qt::Core Qt::Gui Qt::Widgets)
+    add_test(NAME profilecardwidget_test COMMAND profilecardwidget_test)
+    set_tests_properties(profilecardwidget_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 endif()

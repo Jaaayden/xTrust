@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QString>
 #include <QUuid>
+#include <QWidget>
 
 #include <utility>
 
@@ -18,6 +19,48 @@ namespace
 std::function<void()> g_reopenHandler;
 bool g_reopenInstalled = false;
 bool g_notificationAuthRequested = false;
+bool g_hasDesiredDockPolicy = false;
+bool g_desiredDockIconVisible = false;
+bool g_desiredActivateOnPolicy = false;
+bool g_launchObserverInstalled = false;
+
+void applyDesiredDockPolicy(bool allowActivateIfVisible)
+{
+    @autoreleasepool
+    {
+        if (!g_hasDesiredDockPolicy || NSApp == nil)
+        {
+            return;
+        }
+
+        const NSApplicationActivationPolicy targetPolicy = g_desiredDockIconVisible
+            ? NSApplicationActivationPolicyRegular
+            : NSApplicationActivationPolicyAccessory;
+        if ([NSApp activationPolicy] != targetPolicy)
+        {
+            [NSApp setActivationPolicy:targetPolicy];
+        }
+
+        bool hasVisibleNormalWindow = false;
+        if (allowActivateIfVisible)
+        {
+            for (NSWindow *win in [NSApp windows])
+            {
+                if (win.isVisible && win.level == NSNormalWindowLevel)
+                {
+                    hasVisibleNormalWindow = true;
+                    break;
+                }
+            }
+        }
+
+        if (g_desiredActivateOnPolicy || hasVisibleNormalWindow)
+        {
+            [NSApp activateIgnoringOtherApps:YES];
+            g_desiredActivateOnPolicy = false;
+        }
+    }
+}
 
 BOOL xtrustHandleReopen(id, SEL, NSApplication *, BOOL)
 {
@@ -228,22 +271,63 @@ void setDockIconVisible(bool visible, bool activateApp)
 {
     @autoreleasepool
     {
+        g_hasDesiredDockPolicy = true;
+        g_desiredDockIconVisible = visible;
+        g_desiredActivateOnPolicy = activateApp;
+
         if (NSApp == nil)
         {
             return;
         }
 
-        const NSApplicationActivationPolicy targetPolicy = visible
-            ? NSApplicationActivationPolicyRegular
-            : NSApplicationActivationPolicyAccessory;
-        if ([NSApp activationPolicy] != targetPolicy)
+        if (!g_launchObserverInstalled)
         {
-            [NSApp setActivationPolicy:targetPolicy];
+            g_launchObserverInstalled = true;
+            [[NSNotificationCenter defaultCenter]
+                addObserverForName:NSApplicationDidFinishLaunchingNotification
+                            object:NSApp
+                             queue:nil
+                        usingBlock:^(NSNotification *) {
+                            dispatch_async(dispatch_get_main_queue(), ^{
+                                applyDesiredDockPolicy(true);
+                            });
+                        }];
         }
 
-        if (activateApp)
+        applyDesiredDockPolicy(false);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            applyDesiredDockPolicy(false);
+        });
+    }
+}
+
+void configureUnifiedTitleBar(QWidget *window)
+{
+    @autoreleasepool
+    {
+        if (window == nullptr)
         {
-            [NSApp activateIgnoringOtherApps:YES];
+            return;
+        }
+
+        NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
+        if (view == nil)
+        {
+            return;
+        }
+
+        NSWindow *nsWindow = [view window];
+        if (nsWindow == nil)
+        {
+            return;
+        }
+
+        nsWindow.styleMask |= NSWindowStyleMaskFullSizeContentView;
+        nsWindow.titlebarAppearsTransparent = YES;
+        nsWindow.titleVisibility = NSWindowTitleHidden;
+        if (@available(macOS 11.0, *))
+        {
+            nsWindow.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         }
     }
 }

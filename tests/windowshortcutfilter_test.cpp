@@ -2,6 +2,7 @@
 #include <QDebug>
 #include <QDialog>
 #include <QKeyEvent>
+#include <QMainWindow>
 
 #include "presentation/platform/windowshortcutfilter.h"
 
@@ -80,10 +81,36 @@ bool testFilterClosesActiveDialogOnShortcut()
     qApp->removeEventFilter(&filter);
     return true;
 }
+
+bool testFilterClosesActiveMainWindowOnShortcut()
+{
+    WindowShortcutFilter filter;
+    qApp->installEventFilter(&filter);
+
+    QMainWindow mainWindow;
+    mainWindow.show();
+    mainWindow.activateWindow();
+    QApplication::processEvents();
+
+    QKeyEvent closeEvent(QEvent::KeyPress, Qt::Key_W, Qt::ControlModifier);
+    QApplication::sendEvent(&mainWindow, &closeEvent);
+    QApplication::processEvents();
+    if (mainWindow.isVisible())
+    {
+        qCritical() << "Ctrl/Cmd+W should close active main window";
+        qApp->removeEventFilter(&filter);
+        return false;
+    }
+
+    qApp->removeEventFilter(&filter);
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    return testShortcutMatchers() && testFilterClosesActiveDialogOnShortcut() ? 0 : 1;
+    return testShortcutMatchers()
+        && testFilterClosesActiveDialogOnShortcut()
+        && testFilterClosesActiveMainWindowOnShortcut() ? 0 : 1;
 }

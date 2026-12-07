@@ -9,6 +9,10 @@ void setDockIconVisible(bool, bool)
 {
 }
 
+void configureUnifiedTitleBar(QWidget *)
+{
+}
+
 void activateApplication()
 {
 }

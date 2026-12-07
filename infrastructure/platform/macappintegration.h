@@ -5,6 +5,7 @@
 
 class QMenu;
 class QString;
+class QWidget;
 
 namespace MacAppIntegration
 {
@@ -12,6 +13,11 @@ namespace MacAppIntegration
  * @brief Shows or hides the macOS Dock icon via NSApplication activation policy.
  */
 void setDockIconVisible(bool visible, bool activateApp = true);
+
+/**
+ * @brief Configures a unified transparent macOS titlebar for the given top-level window.
+ */
+void configureUnifiedTitleBar(QWidget *window);
 
 /**
  * @brief Brings the application to the foreground on macOS.

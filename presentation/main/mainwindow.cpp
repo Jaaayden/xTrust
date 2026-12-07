@@ -1,5 +1,7 @@
+#include <QAbstractButton>
 #include <QActionGroup>
 #include <QClipboard>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDesktopServices>
@@ -14,13 +16,16 @@
 #include <QLabel>
 #include <QMargins>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStyleHints>
 #include <QSysInfo>
 #include <QTimer>
+#include <QWindow>
 
 #include <functional>
 
@@ -210,13 +215,13 @@ MainWindow::MainWindow(
 
     ui->setupUi(this);
 #ifdef Q_OS_MACOS
-    const QMargins centralMargins = ui->centralWidget->contentsMargins();
-    ui->centralWidget->setContentsMargins(
-        centralMargins.left(),
-        12,
-        centralMargins.right(),
-        centralMargins.bottom()
-    );
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    setWindowFlag(Qt::ExpandedClientAreaHint, true);
+    setWindowFlag(Qt::NoTitleBarBackgroundHint, true);
+#endif
+    ui->pageLayout->setContentsMargins(18, 10, 18, 18);
+    ui->headerLayout->insertSpacing(0, 74);
+    MacAppIntegration::configureUnifiedTitleBar(this);
 #endif
     ui->logPlainTextEdit->setFont(
         QFontDatabase::systemFont(QFontDatabase::FixedFont)
@@ -560,6 +565,13 @@ void MainWindow::closeEvent(QCloseEvent *event)
     {
         event->ignore();
         hide();
+#ifdef Q_OS_MACOS
+        const ProfileManager profileManager;
+        if (!profileManager.showDockIconEnabled())
+        {
+            MacAppIntegration::setDockIconVisible(false, false);
+        }
+#endif
         if (!hasShownBackgroundHideNotice
             && connectionManager != nullptr
             && connectionManager->hasAnyActiveSession()
@@ -597,6 +609,70 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
     event->accept();
     gracefullyQuit();
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+#ifdef Q_OS_MACOS
+    MacAppIntegration::configureUnifiedTitleBar(this);
+#endif
+}
+
+bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
+{
+    if (ui == nullptr || ui->centralWidget == nullptr || ui->headerLayout == nullptr)
+    {
+        return false;
+    }
+
+    const QPoint centralPos = ui->centralWidget->mapFrom(this, pos);
+    if (centralPos.y() < 0 || centralPos.y() > ui->headerLayout->geometry().bottom() + 4)
+    {
+        return false;
+    }
+
+    for (QWidget *w = childAt(pos); w != nullptr && w != this; w = w->parentWidget())
+    {
+        if (qobject_cast<QAbstractButton *>(w) != nullptr
+            || qobject_cast<QComboBox *>(w) != nullptr)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void MainWindow::mousePressEvent(QMouseEvent *event)
+{
+#ifdef Q_OS_MACOS
+    if (event != nullptr
+        && event->button() == Qt::LeftButton
+        && isPointInDraggableHeader(event->position().toPoint()))
+    {
+        if (QWindow *win = windowHandle(); win != nullptr && win->startSystemMove())
+        {
+            event->accept();
+            return;
+        }
+    }
+#endif
+    QMainWindow::mousePressEvent(event);
+}
+
+void MainWindow::mouseDoubleClickEvent(QMouseEvent *event)
+{
+#ifdef Q_OS_MACOS
+    if (event != nullptr
+        && event->button() == Qt::LeftButton
+        && isPointInDraggableHeader(event->position().toPoint()))
+    {
+        isMaximized() ? showNormal() : showMaximized();
+        event->accept();
+        return;
+    }
+#endif
+    QMainWindow::mouseDoubleClickEvent(event);
 }
 
 void MainWindow::changeEvent(QEvent *event)
