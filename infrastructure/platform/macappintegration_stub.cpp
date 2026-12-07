@@ -9,4 +9,8 @@ void setDockIconVisible(bool, bool)
 void activateApplication()
 {
 }
+
+void installReopenHandler(std::function<void()>)
+{
+}
 }

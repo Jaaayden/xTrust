@@ -9,6 +9,7 @@
 #include "application/applicationlogger.h"
 #include "application/applicationconstants.h"
 #include "infrastructure/logging/applicationlogfile.h"
+#include "infrastructure/platform/macappintegration.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include "presentation/main/mainwindow.h"
 #include "presentation/platform/windowshortcutfilter.h"
@@ -54,23 +55,19 @@ int main(int argc, char *argv[])
 
     MainWindow mainWindow(&applicationLogger, &applicationLogFile);
 
-    WindowShortcutFilter shortcutFilter(
-        [&mainWindow]()
-        {
-            if (mainWindow.shouldRestoreOnAppActivate())
-            {
-                mainWindow.showAndActivate();
-            }
-        },
-        &app
-    );
+    WindowShortcutFilter shortcutFilter(&app);
     app.installEventFilter(&shortcutFilter);
+
+    MacAppIntegration::installReopenHandler([&mainWindow]()
+    {
+        mainWindow.handleApplicationReopen();
+    });
 
     QObject::connect(
         &app,
         &SingleApplication::instanceStarted,
         &mainWindow,
-        &MainWindow::showAndActivate
+        &MainWindow::handleApplicationReopen
     );
     QObject::connect(&app, &SingleApplication::aboutToQuit, &mainWindow, &MainWindow::cleanUpWhenQuit);
 

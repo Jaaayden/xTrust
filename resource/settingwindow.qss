@@ -1,0 +1,175 @@
+QDialog#SettingWindow {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}
+
+#settingsTitleLabel {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+#settingsSubtitleLabel {
+    font-size: 12px;
+}
+
+#headerDivider,
+#footerDivider,
+QFrame[role="rowDivider"] {
+    min-height: 1px;
+    max-height: 1px;
+    border: none;
+}
+
+#sessionWarningBanner,
+#debugWarningBanner {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 10px;
+}
+
+#sessionWarningLabel,
+#debugWarningBodyLabel {
+    font-size: 12px;
+}
+
+#debugWarningTitleLabel {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#topSegmentBar,
+#inlineSegmentBar {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 9px;
+}
+
+QPushButton[role="topSegmentButton"] {
+    border-width: 1px;
+    border-style: solid;
+    border-color: transparent;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 16px;
+    min-height: 18px;
+}
+
+QPushButton[role="inlineSegmentButton"] {
+    border-width: 1px;
+    border-style: solid;
+    border-color: transparent;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 12px;
+    min-height: 18px;
+}
+
+QScrollArea#settingsScrollArea {
+    background: transparent;
+    border: none;
+}
+
+QWidget#settingsScrollAreaViewport,
+QWidget[role="settingsPage"] {
+    background: transparent;
+}
+
+QLabel[role="sectionTitle"] {
+    font-size: 13px;
+    font-weight: 600;
+    padding-left: 2px;
+}
+
+QFrame[role="settingsCard"] {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 12px;
+}
+
+QLabel[role="rowTitle"] {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+QLabel[role="rowSubtitle"] {
+    font-size: 11px;
+}
+
+QLabel[role="rowMeta"] {
+    font-size: 12px;
+}
+
+QDialog#SettingWindow QLineEdit,
+QDialog#SettingWindow QSpinBox,
+QDialog#SettingWindow QComboBox {
+    min-height: 30px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+QDialog#SettingWindow QSpinBox {
+    padding-right: 4px;
+}
+
+QPushButton[role="secondaryButton"],
+QPushButton#cancelButton,
+QPushButton#applyButton {
+    min-height: 30px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0 14px;
+}
+
+QPushButton[role="inlineIconButton"] {
+    min-height: 30px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 10px;
+}
+
+QPushButton#okButton {
+    min-height: 30px;
+    min-width: 68px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0 18px;
+}
+
+QPushButton#cancelButton,
+QPushButton#applyButton {
+    min-width: 68px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+    margin: 2px 0;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 28px;
+    border-radius: 4px;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: transparent;
+    height: 0;
+}

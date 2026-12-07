@@ -21,7 +21,7 @@ AuthInfoWindow::AuthInfoWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
-    setWindowModality(Qt::WindowModal);
+    setWindowModality(Qt::ApplicationModal);
     setAttribute(Qt::WA_DeleteOnClose);
 
     ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(false);

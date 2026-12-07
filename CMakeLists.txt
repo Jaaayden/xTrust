@@ -72,6 +72,7 @@ set(SOURCE_FILES
     infrastructure/network/socks5healthproxy.cpp
     presentation/presentationhelpers.cpp
     presentation/platform/windowshortcutfilter.cpp
+    presentation/widgets/toggleswitch.cpp
     presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
     presentation/dialogs/settingwindow/settingwindow.cpp
     presentation/dialogs/loginwindow/loginwindow.cpp
@@ -358,7 +359,12 @@ if(BUILD_TESTING)
     )
     if(APPLE)
         list(APPEND AUTH_DIALOG_COORDINATOR_TEST_SOURCES
+            infrastructure/platform/macappintegration_mac.mm
             presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
+        )
+    else()
+        list(APPEND AUTH_DIALOG_COORDINATOR_TEST_SOURCES
+            infrastructure/platform/macappintegration_stub.cpp
         )
     endif()
     add_executable(authdialogcoordinator_test ${AUTH_DIALOG_COORDINATOR_TEST_SOURCES})
@@ -382,6 +388,41 @@ if(BUILD_TESTING)
     target_link_libraries(windowshortcutfilter_test Qt::Core Qt::Gui Qt::Widgets)
     add_test(NAME windowshortcutfilter_test COMMAND windowshortcutfilter_test)
     set_tests_properties(windowshortcutfilter_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+
+    set(SETTINGWINDOW_TEST_SOURCES
+        tests/settingwindow_test.cpp
+        presentation/dialogs/settingwindow/settingwindow.cpp
+        presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
+        presentation/dialogs/authinfowindow/authinfowindow.cpp
+        presentation/widgets/toggleswitch.cpp
+        presentation/presentationhelpers.cpp
+        application/defaultsettings.cpp
+        infrastructure/settings/profilemanager.cpp
+        infrastructure/platform/autostart.cpp
+        infrastructure/storage/applicationpaths.cpp
+        infrastructure/coreprocess/consoleoutputdecoder.cpp
+        infrastructure/coreprocess/coreexecutable.cpp
+        resource.qrc
+    )
+    if(APPLE)
+        list(APPEND SETTINGWINDOW_TEST_SOURCES
+            infrastructure/platform/macappintegration_mac.mm
+        )
+    else()
+        list(APPEND SETTINGWINDOW_TEST_SOURCES
+            infrastructure/platform/macappintegration_stub.cpp
+        )
+    endif()
+    add_executable(settingwindow_test ${SETTINGWINDOW_TEST_SOURCES})
+    target_include_directories(settingwindow_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(settingwindow_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Core5Compat)
+    if(APPLE)
+        target_link_libraries(settingwindow_test "-framework Cocoa")
+    endif()
+    add_test(NAME settingwindow_test COMMAND settingwindow_test)
+    set_tests_properties(settingwindow_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
 endif()

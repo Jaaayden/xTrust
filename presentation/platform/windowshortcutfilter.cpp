@@ -7,12 +7,8 @@
 #include <QKeySequence>
 #include <QWidget>
 
-WindowShortcutFilter::WindowShortcutFilter(
-    std::function<void()> onReopenMainWindow,
-    QObject *parent
-)
-    : QObject(parent),
-      onReopenMainWindow(std::move(onReopenMainWindow))
+WindowShortcutFilter::WindowShortcutFilter(QObject *parent)
+    : QObject(parent)
 {
 }
 
@@ -51,17 +47,6 @@ bool WindowShortcutFilter::eventFilter(QObject *watched, QEvent *event)
     {
         return QObject::eventFilter(watched, event);
     }
-
-#ifdef Q_OS_MACOS
-    if (watched == qApp && event->type() == QEvent::ApplicationActivate)
-    {
-        if (onReopenMainWindow)
-        {
-            onReopenMainWindow();
-        }
-        return false;
-    }
-#endif
 
     if (event->type() == QEvent::KeyPress && QApplication::activePopupWidget() == nullptr)
     {

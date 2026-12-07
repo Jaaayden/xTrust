@@ -1,6 +1,8 @@
 #include "ssologinwebview.h"
 #include "ui_ssologinwebview.h"
 
+#include "infrastructure/platform/macappintegration.h"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -574,6 +576,7 @@ void SsoLoginWebView::revealDialog()
     }
     raise();
     activateWindow();
+    MacAppIntegration::activateApplication();
 }
 
 QString SsoLoginWebView::buildAutoLoginScript(

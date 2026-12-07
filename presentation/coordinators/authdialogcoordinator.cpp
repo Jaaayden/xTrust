@@ -20,6 +20,7 @@
 #include "presentation/dialogs/loginwindow/loginwindow.h"
 #include "presentation/dialogs/ssologinwebview/ssologinwebview.h"
 #include "presentation/dialogs/sudowindow/sudowindow.h"
+#include "infrastructure/platform/macappintegration.h"
 
 AuthDialogCoordinator::AuthDialogCoordinator(
     QWidget *parentWidget,
@@ -295,6 +296,9 @@ void AuthDialogCoordinator::showLoginDialog(const AuthRequest &request)
             });
     connect(loginWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     loginWindow->show();
+    loginWindow->raise();
+    loginWindow->activateWindow();
+    MacAppIntegration::activateApplication();
 }
 
 void AuthDialogCoordinator::showPhoneNumberDialog(const AuthRequest &request)
@@ -374,6 +378,9 @@ void AuthDialogCoordinator::showPhoneNumberDialog(const AuthRequest &request)
         countryCodeEdit->setFocus();
     }
     dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+    MacAppIntegration::activateApplication();
 }
 
 void AuthDialogCoordinator::showSudoPasswordDialog(const AuthRequest &request)
@@ -399,6 +406,9 @@ void AuthDialogCoordinator::showSudoPasswordDialog(const AuthRequest &request)
             });
     connect(sudoWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     sudoWindow->show();
+    sudoWindow->raise();
+    sudoWindow->activateWindow();
+    MacAppIntegration::activateApplication();
 }
 
 void AuthDialogCoordinator::showGraphCaptchaDialog(const AuthRequest &request)
@@ -434,6 +444,9 @@ void AuthDialogCoordinator::showGraphCaptchaDialog(const AuthRequest &request)
             });
     connect(graphCaptchaWindow, &QObject::destroyed, this, &AuthDialogCoordinator::finishActiveDialog);
     graphCaptchaWindow->show();
+    graphCaptchaWindow->raise();
+    graphCaptchaWindow->activateWindow();
+    MacAppIntegration::activateApplication();
 }
 
 void AuthDialogCoordinator::showSmsCodeDialog(const AuthRequest &request)
@@ -469,6 +482,7 @@ void AuthDialogCoordinator::showSmsCodeDialog(const AuthRequest &request)
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttonBox);
 
+    MacAppIntegration::activateApplication();
     const bool accepted = dialog.exec() == QDialog::Accepted;
     if (!accepted)
     {
@@ -529,6 +543,7 @@ void AuthDialogCoordinator::showRadiusCodeDialog(const AuthRequest &request)
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttonBox);
 
+    MacAppIntegration::activateApplication();
     const bool accepted = dialog.exec() == QDialog::Accepted;
     if (!accepted)
     {
@@ -562,6 +577,7 @@ void AuthDialogCoordinator::showTotpCodeDialog(const AuthRequest &request)
     const QString displayName = displayNameFor(profileId);
 
     qInfo().noquote() << QStringLiteral("[%1] 需要 TOTP 验证码").arg(displayName);
+    MacAppIntegration::activateApplication();
     bool accepted = false;
     const QString totp = QInputDialog::getText(
         parentWidget,

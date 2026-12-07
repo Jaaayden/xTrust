@@ -165,6 +165,9 @@ void openUpdatePrompt(
     dialog->show();
     dialog->raise();
     dialog->activateWindow();
+#ifdef Q_OS_MACOS
+    MacAppIntegration::activateApplication();
+#endif
 }
 
 void assignMenuShortcut(
@@ -383,7 +386,6 @@ MainWindow::MainWindow(
     )));
     ui->applicationNameLabel->setText(QApplication::applicationDisplayName());
 
-    allowActivateRestore = !profileService->silentStartEnabled();
     setupTrayIcon();
     setupProfileMenu();
     setupWindowMenu();
@@ -567,7 +569,7 @@ MainWindow::MainWindow(
 
     if (!profileService->silentStartEnabled())
     {
-        show();
+        showAndActivate();
         if (isFirstLaunch)
         {
             QTimer::singleShot(
@@ -576,13 +578,6 @@ MainWindow::MainWindow(
                 &MainWindow::promptFirstLaunchGuide
             );
         }
-    }
-    else
-    {
-        QTimer::singleShot(1500, this, [this]()
-        {
-            allowActivateRestore = true;
-        });
     }
 }
 
@@ -1178,7 +1173,7 @@ void MainWindow::refreshSelectionDependentActions()
         && !profileService->usesOverrideConfiguration()
         && !selectedActive;
 
-    ui->settingAction->setEnabled(hasSelected);
+    ui->settingAction->setEnabled(true);
     ui->configurationGuideAction->setEnabled(hasSelected && !selectedActive);
     ui->clearClientDataAction->setEnabled(hasSelected);
     ui->trustDeviceAction->setEnabled(hasSelected);
@@ -1303,11 +1298,7 @@ void MainWindow::refreshTrayMenu()
     traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
     connect(traySettingsAction, &QAction::triggered, this, [this]()
     {
-        showAndActivate();
-        if (!selectedProfileId.isEmpty())
-        {
-            openSettingsForProfile(selectedProfileId);
-        }
+        openSettingsForProfile(selectedProfileId);
     });
 
     trayCloseAction = trayMenu->addAction(
@@ -1493,12 +1484,19 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
     }
 
 #ifdef Q_OS_MACOS
-    const bool keepForeground = preserveWindowFocus && isVisible();
+    const bool hasVisibleSetting = settingWindow != nullptr && settingWindow->isVisible();
+    const bool keepForeground = preserveWindowFocus && (isVisible() || hasVisibleSetting);
     MacAppIntegration::setDockIconVisible(showDockIcon, keepForeground);
     if (keepForeground)
     {
         QTimer::singleShot(0, this, [this]()
         {
+            if (settingWindow != nullptr && settingWindow->isVisible())
+            {
+                settingWindow->raise();
+                settingWindow->activateWindow();
+                return;
+            }
             if (isVisible())
             {
                 raise();
@@ -1568,7 +1566,6 @@ void MainWindow::showAndActivate()
     {
         return;
     }
-    allowActivateRestore = true;
     if (isMinimized())
     {
         setWindowState(windowState() & ~Qt::WindowMinimized);
@@ -1581,31 +1578,27 @@ void MainWindow::showAndActivate()
 #endif
 }
 
-bool MainWindow::shouldRestoreOnAppActivate() const
+void MainWindow::handleApplicationReopen()
 {
-    if (!allowActivateRestore || quittingInProgress)
+    if (quittingInProgress)
     {
-        return false;
+        return;
     }
+    if (isVisible() && !isMinimized())
+    {
+        raise();
+        activateWindow();
+        if (settingWindow != nullptr && settingWindow->isVisible())
+        {
+            settingWindow->raise();
+            settingWindow->activateWindow();
+        }
 #ifdef Q_OS_MACOS
-    if (!ProfileManager().showDockIconEnabled())
-    {
-        return false;
-    }
+        MacAppIntegration::activateApplication();
 #endif
-    for (QWidget *topWidget : QApplication::topLevelWidgets())
-    {
-        if (topWidget == nullptr || !topWidget->isVisible() || topWidget->isHidden())
-        {
-            continue;
-        }
-        const Qt::WindowType type = topWidget->windowType();
-        if (topWidget->isWindow() && type != Qt::Popup && type != Qt::ToolTip)
-        {
-            return false;
-        }
+        return;
     }
-    return true;
+    showAndActivate();
 }
 
 void MainWindow::selectProfile(const QString &profileId)
@@ -1684,20 +1677,25 @@ void MainWindow::createProfile()
 
 void MainWindow::openSettingsForProfile(const QString &profileId)
 {
-    if (profileId.isEmpty())
+    QSettings *profileSettings = nullptr;
+    QString effectiveProfileId;
+    QString displayName;
+    bool sessionActive = false;
+
+    if (!profileId.isEmpty())
     {
-        QMessageBox::information(this, "设置", "请先新建一个 VPN 配置。");
-        return;
+        profileSettings = profileService->settingsFor(profileId);
+        if (profileSettings == nullptr)
+        {
+            QMessageBox::warning(this, "设置", "无法加载该配置文件。");
+            return;
+        }
+        selectProfile(profileId);
+        effectiveProfileId = profileId;
+        displayName = profileService->displayName(profileId);
+        sessionActive = connectionManager->isActive(profileId);
     }
 
-    QSettings *profileSettings = profileService->settingsFor(profileId);
-    if (profileSettings == nullptr)
-    {
-        QMessageBox::warning(this, "设置", "无法加载该配置文件。");
-        return;
-    }
-
-    selectProfile(profileId);
     if (settingWindow != nullptr)
     {
         settingWindow->close();
@@ -1706,26 +1704,34 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
     settingWindow = new SettingWindow(
         this,
         profileSettings,
-        profileId,
-        profileService->displayName(profileId),
-        connectionManager->isActive(profileId)
+        effectiveProfileId,
+        displayName,
+        sessionActive
     );
     connect(settingWindow, &SettingWindow::settingsApplied, this,
             [this](const QString &updatedId)
             {
-                if (updatedId == selectedProfileId)
+                if (!updatedId.isEmpty())
                 {
-                    socksEndpointCopied = false;
-                    httpEndpointCopied = false;
-                    ++socksCopyToken;
-                    ++httpCopyToken;
+                    if (updatedId == selectedProfileId)
+                    {
+                        socksEndpointCopied = false;
+                        httpEndpointCopied = false;
+                        ++socksCopyToken;
+                        ++httpCopyToken;
+                    }
+                    refreshProfileCard(updatedId);
+                    refreshTrayMenu();
+                    refreshInspector();
                 }
-                refreshProfileCard(updatedId);
-                refreshTrayMenu();
-                refreshInspector();
                 applyAppearancePreferences(true);
             });
     settingWindow->show();
+    settingWindow->raise();
+    settingWindow->activateWindow();
+#ifdef Q_OS_MACOS
+    MacAppIntegration::activateApplication();
+#endif
 }
 
 void MainWindow::openConfigurationGuideForProfile(const QString &profileId)

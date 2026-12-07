@@ -7,7 +7,7 @@ ExtraSettingWindow::ExtraSettingWindow(QDialog *parent) :
 {
     ui->setupUi(this);
 
-    setWindowModality(Qt::WindowModal);
+    setWindowModality(Qt::ApplicationModal);
     setAttribute(Qt::WA_DeleteOnClose);
 
     connect(this, &QDialog::accepted,

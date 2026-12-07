@@ -4,5 +4,8 @@
         <file>resource/mainwindow.qss</file>
         <file>resource/mainwindow-light.qss</file>
         <file>resource/mainwindow-dark.qss</file>
+        <file>resource/settingwindow.qss</file>
+        <file>resource/settingwindow-light.qss</file>
+        <file>resource/settingwindow-dark.qss</file>
     </qresource>
 </RCC>

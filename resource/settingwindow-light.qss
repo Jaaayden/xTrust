@@ -1,0 +1,166 @@
+QDialog#SettingWindow {
+    background: #FFFFFF;
+    color: #101828;
+}
+
+#settingsTitleLabel {
+    color: #101828;
+}
+
+#settingsSubtitleLabel {
+    color: #667085;
+}
+
+#headerDivider,
+#footerDivider {
+    background: #EAECF0;
+}
+
+QFrame[role="rowDivider"] {
+    background: #E9ECF0;
+}
+
+#sessionWarningBanner,
+#debugWarningBanner {
+    background: #FFFBEB;
+    border-color: #FDE68A;
+}
+
+#sessionWarningLabel,
+#debugWarningTitleLabel,
+#debugWarningBodyLabel {
+    color: #92400E;
+}
+
+#topSegmentBar,
+#inlineSegmentBar {
+    background: #ECEEF2;
+    border-color: #E4E7EC;
+}
+
+QPushButton[role="topSegmentButton"],
+QPushButton[role="inlineSegmentButton"] {
+    color: #475467;
+}
+
+QPushButton[role="topSegmentButton"]:hover:!checked:!disabled,
+QPushButton[role="inlineSegmentButton"]:hover:!checked:!disabled {
+    color: #101828;
+}
+
+QPushButton[role="topSegmentButton"]:checked,
+QPushButton[role="inlineSegmentButton"]:checked {
+    background: #FFFFFF;
+    border-color: #E2E5EA;
+    color: #101828;
+    font-weight: 600;
+}
+
+QPushButton[role="topSegmentButton"]:disabled,
+QPushButton[role="inlineSegmentButton"]:disabled {
+    color: #98A2B3;
+}
+
+QLabel[role="sectionTitle"] {
+    color: #101828;
+}
+
+QFrame[role="settingsCard"] {
+    background: #F5F6F8;
+    border-color: #E6E8EC;
+}
+
+QLabel[role="rowTitle"] {
+    color: #101828;
+}
+
+QLabel[role="rowSubtitle"],
+QLabel[role="rowMeta"] {
+    color: #667085;
+}
+
+QDialog#SettingWindow QLineEdit,
+QDialog#SettingWindow QSpinBox,
+QDialog#SettingWindow QComboBox {
+    background: #FFFFFF;
+    border-color: #D9DDE3;
+    color: #101828;
+}
+
+QDialog#SettingWindow QLineEdit:focus,
+QDialog#SettingWindow QSpinBox:focus,
+QDialog#SettingWindow QComboBox:focus {
+    border-color: #2563EB;
+}
+
+QDialog#SettingWindow QLineEdit:disabled,
+QDialog#SettingWindow QSpinBox:disabled,
+QDialog#SettingWindow QComboBox:disabled {
+    background: #F2F4F7;
+    border-color: #E4E7EC;
+    color: #98A2B3;
+}
+
+QComboBox QAbstractItemView {
+    background: #FFFFFF;
+    border: 1px solid #E4E7EC;
+    color: #101828;
+    selection-background-color: #EFF6FF;
+    selection-color: #1D4ED8;
+}
+
+QPushButton[role="secondaryButton"],
+QPushButton[role="inlineIconButton"],
+QPushButton#cancelButton,
+QPushButton#applyButton {
+    background: #FFFFFF;
+    border-color: #D9DDE3;
+    color: #344054;
+}
+
+QPushButton[role="secondaryButton"]:hover,
+QPushButton[role="inlineIconButton"]:hover,
+QPushButton#cancelButton:hover,
+QPushButton#applyButton:hover {
+    background: #F9FAFB;
+    border-color: #C7CDD6;
+}
+
+QPushButton[role="secondaryButton"]:pressed,
+QPushButton[role="inlineIconButton"]:pressed,
+QPushButton#cancelButton:pressed,
+QPushButton#applyButton:pressed {
+    background: #F2F4F7;
+}
+
+QPushButton[role="secondaryButton"]:disabled,
+QPushButton[role="inlineIconButton"]:disabled,
+QPushButton#applyButton:disabled {
+    background: #F9FAFB;
+    border-color: #EAECF0;
+    color: #98A2B3;
+}
+
+QPushButton#okButton {
+    background: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+}
+
+QPushButton#okButton:hover {
+    background: #1D4ED8;
+    border-color: #1D4ED8;
+}
+
+QPushButton#okButton:pressed {
+    background: #1E40AF;
+    border-color: #1E40AF;
+}
+
+QScrollBar::handle:vertical {
+    background: #D0D5DD;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #98A2B3;
+}

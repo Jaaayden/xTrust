@@ -43,9 +43,7 @@ public:
 public slots:
     void cleanUpWhenQuit();
     void showAndActivate();
-
-public:
-    bool shouldRestoreOnAppActivate() const;
+    void handleApplicationReopen();
 
 protected:
     void closeEvent(QCloseEvent *e) override;
@@ -152,7 +150,6 @@ private:
     QWidget *emptyStateWidget = nullptr;
     QList<LogRecord> logEntries;
     bool quittingInProgress = false;
-    bool allowActivateRestore = false;
     bool hasShownBackgroundHideNotice = false;
     bool manualUpdateCheckPending = false;
     quint64 socksCopyToken = 0;
