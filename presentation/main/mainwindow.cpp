@@ -271,7 +271,7 @@ MainWindow::MainWindow(
     connect(updateChecker, &UpdateChecker::versionInfoChanged, this,
             [this](const VersionInfo &) { updateVersionInfo(); });
     connect(updateChecker, &UpdateChecker::checkFailed, this,
-            [this](UpdateComponent component, const QString &)
+            [this](UpdateComponent component, const QString &reason)
             {
                 const QString componentName =
                     component == UpdateComponent::Ui ? QStringLiteral("UI") : QStringLiteral("核心");
@@ -279,10 +279,39 @@ MainWindow::MainWindow(
                     ui->versionLabel->toolTip()
                     + "\n检查" + componentName + "更新失败"
                 );
+                if (component == UpdateComponent::Ui)
+                {
+                    finishManualUpdateCheckUi();
+                    if (manualUpdateCheckPending)
+                    {
+                        manualUpdateCheckPending = false;
+                        QMessageBox::warning(
+                            this,
+                            QStringLiteral("检查更新失败"),
+                            QStringLiteral("检查新版本失败：%1").arg(reason)
+                        );
+                    }
+                }
+            });
+    connect(updateChecker, &UpdateChecker::uiUpToDate, this,
+            [this](const QString &currentVersion, const QString &)
+            {
+                finishManualUpdateCheckUi();
+                if (manualUpdateCheckPending)
+                {
+                    manualUpdateCheckPending = false;
+                    QMessageBox::information(
+                        this,
+                        QStringLiteral("检查更新"),
+                        QStringLiteral("当前已是最新版本（%1）。").arg(currentVersion)
+                    );
+                }
             });
     connect(updateChecker, &UpdateChecker::uiReleaseAvailable, this,
             [this](const ReleaseInfo &releaseInfo)
             {
+                finishManualUpdateCheckUi();
+                manualUpdateCheckPending = false;
                 openUpdatePrompt(
                     this,
                     updateChecker->versionInfo().uiVersion,
@@ -456,7 +485,9 @@ MainWindow::MainWindow(
 
     // 帮助-检查更新
     connect(ui->checkUpdateAction, &QAction::triggered,
-            updateChecker, &UpdateChecker::check);
+            this, &MainWindow::triggerManualUpdateCheck);
+    connect(ui->checkUpdatePushButton, &QPushButton::clicked,
+            this, &MainWindow::triggerManualUpdateCheck);
 
     // 帮助-项目主页
     connect(ui->projectAction, &QAction::triggered,
@@ -1262,6 +1293,13 @@ void MainWindow::refreshTrayMenu()
     trayShowAction = trayMenu->addAction(QStringLiteral("显示主界面"));
     connect(trayShowAction, &QAction::triggered, this, &MainWindow::showAndActivate);
 
+    trayCheckUpdateAction = trayMenu->addAction(QStringLiteral("检查更新"));
+    connect(trayCheckUpdateAction, &QAction::triggered, this, [this]()
+    {
+        showAndActivate();
+        triggerManualUpdateCheck();
+    });
+
     traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
     connect(traySettingsAction, &QAction::triggered, this, [this]()
     {
@@ -1504,6 +1542,24 @@ void MainWindow::closeActiveWindow()
         return;
     }
     close();
+}
+
+void MainWindow::triggerManualUpdateCheck()
+{
+    if (updateChecker == nullptr || manualUpdateCheckPending)
+    {
+        return;
+    }
+    manualUpdateCheckPending = true;
+    ui->checkUpdatePushButton->setEnabled(false);
+    ui->checkUpdatePushButton->setText(QStringLiteral("检查中..."));
+    updateChecker->check();
+}
+
+void MainWindow::finishManualUpdateCheckUi()
+{
+    ui->checkUpdatePushButton->setEnabled(true);
+    ui->checkUpdatePushButton->setText(QStringLiteral("检查更新"));
 }
 
 void MainWindow::showAndActivate()

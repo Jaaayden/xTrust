@@ -19,7 +19,14 @@ ConnectionSession::ConnectionSession(CoreProcess *coreProcess, QObject *parent)
 
     connect(coreProcess, &CoreProcess::error, this, [this](ZJU_ERROR error)
     {
+        const bool hadError = sessionState.error() != ZJU_ERROR::NONE;
         sessionState.recordError(error);
+        if (error == ZJU_ERROR::AUTH_EXPIRED
+            && !hadError
+            && sessionState.state() == ConnectionState::Running)
+        {
+            this->coreProcess->stop();
+        }
     });
     connect(coreProcess, &CoreProcess::started, this, [this]()
     {

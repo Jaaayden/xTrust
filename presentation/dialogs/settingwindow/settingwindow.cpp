@@ -224,6 +224,11 @@ SettingWindow::SettingWindow(
             }
         });
 
+    connect(ui->keepAliveCheckBox, &QCheckBox::toggled, this, [this](bool checked)
+    {
+        ui->keepAliveUrlLineEdit->setEnabled(checked);
+    });
+
     connect(ui->authSelectPushButton, &QPushButton::clicked, this, [&]() {
         authInfoWindow = new AuthInfoWindow(this);
         connect(authInfoWindow, &AuthInfoWindow::finishAuthInfo, this,
@@ -363,8 +368,10 @@ void SettingWindow::loadSettings()
     ui->phoneNumberLineEdit->setText(settings->value("ZJUConnect/PhoneNumber").toString());
 
     ui->multiLineCheckBox->setChecked(settings->value("ZJUConnect/MultiLine").toBool());
-    ui->keepAliveCheckBox->setChecked(settings->value("ZJUConnect/KeepAlive").toBool());
+    const bool keepAliveEnabled = settings->value("ZJUConnect/KeepAlive").toBool();
+    ui->keepAliveCheckBox->setChecked(keepAliveEnabled);
     ui->keepAliveUrlLineEdit->setText(settings->value("ZJUConnect/KeepAliveURL", "").toString());
+    ui->keepAliveUrlLineEdit->setEnabled(keepAliveEnabled);
     ui->bindInterfaceLineEdit->setText(settings->value("ZJUConnect/BindInterface", "").toString());
     ui->outsideAccessCheckBox->setChecked(settings->value("ZJUConnect/OutsideAccess").toBool());
 

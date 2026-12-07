@@ -38,6 +38,8 @@ private:
     CoreOutputBuffer standardOutputBuffer;
     CoreOutputBuffer standardErrorBuffer;
     bool stopRequested = false;
+    bool authExpiredReported = false;
+    quint64 processGeneration = 0;
 
 };
 

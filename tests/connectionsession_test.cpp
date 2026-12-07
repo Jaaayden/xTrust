@@ -158,6 +158,65 @@ bool cancelledInteractiveInputSubmitsNewlineBeforeStopping()
     }
     return true;
 }
+
+bool authExpiredWhileRunningStopsCoreAndMarksInterrupted()
+{
+    auto *coreProcess = new FakeCoreProcess();
+    ConnectionSession session(coreProcess);
+    ConnectionProfile profile;
+
+    session.start(profile, {});
+    coreProcess->establishConnection();
+    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
+    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
+    if (coreProcess->stopCalls != 1)
+    {
+        qCritical() << "expected AUTH_EXPIRED while running to stop core process once, got:"
+                    << coreProcess->stopCalls;
+        return false;
+    }
+
+    coreProcess->complete();
+    if (session.state() != ConnectionState::Interrupted || session.isActive())
+    {
+        qCritical() << "expected AUTH_EXPIRED without reconnect to mark session Interrupted";
+        return false;
+    }
+    return true;
+}
+
+bool authExpiredWithAutoReconnectSchedulesReconnect()
+{
+    auto *coreProcess = new FakeCoreProcess();
+    ConnectionSession session(coreProcess);
+    ConnectionProfile profile;
+
+    int reconnectCalls = 0;
+    QObject::connect(
+        &session,
+        &ConnectionSession::reconnectScheduled,
+        [&](int) { ++reconnectCalls; }
+    );
+
+    session.start(profile, {true, 5000});
+    coreProcess->establishConnection();
+    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
+    if (coreProcess->stopCalls != 1)
+    {
+        qCritical() << "expected AUTH_EXPIRED with reconnect to stop core process";
+        return false;
+    }
+
+    coreProcess->complete();
+    if (session.state() != ConnectionState::Reconnecting
+        || reconnectCalls != 1
+        || !session.isActive())
+    {
+        qCritical() << "expected AUTH_EXPIRED with auto reconnect to schedule reconnect";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -166,5 +225,7 @@ int main(int argc, char *argv[])
     return delegatesProcessLifecycleThroughPort()
         && distinguishesInterruptedConnectionFromStartupFailure()
         && emptySudoPasswordStopsTheSession()
-        && cancelledInteractiveInputSubmitsNewlineBeforeStopping() ? 0 : 1;
+        && cancelledInteractiveInputSubmitsNewlineBeforeStopping()
+        && authExpiredWhileRunningStopsCoreAndMarksInterrupted()
+        && authExpiredWithAutoReconnectSchedulesReconnect() ? 0 : 1;
 }

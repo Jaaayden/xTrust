@@ -351,6 +351,10 @@ void UpdateChecker::handleUiReply(QNetworkReply *reply)
         emit uiUpdateAvailable(releaseInfo->version);
         emit uiReleaseAvailable(*releaseInfo);
     }
+    else
+    {
+        emit uiUpToDate(versions.uiVersion, releaseInfo->version);
+    }
 }
 
 void UpdateChecker::handleCoreReply(QNetworkReply *reply)

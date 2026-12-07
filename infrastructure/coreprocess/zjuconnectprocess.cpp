@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QTcpServer>
+#include <QTimer>
 
 namespace
 {
@@ -75,6 +76,7 @@ ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
         processOutput(standardOutputBuffer, zjuConnectProcess->readAllStandardOutput(), true);
         processOutput(standardErrorBuffer, zjuConnectProcess->readAllStandardError(), true);
         stopRequested = false;
+        authExpiredReported = false;
         qInfo().noquote() << "退出原因：进程已结束";
         emit finished();
     });
@@ -172,7 +174,17 @@ void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
             emit error(ZJU_ERROR::AUTH_NOT_AVAILABLE);
             break;
         case CoreOutputEvent::AuthExpired:
-            emit error(ZJU_ERROR::AUTH_EXPIRED);
+            if (socks5HealthProxy != nullptr)
+            {
+                socks5HealthProxy->setHealthy(false);
+            }
+            if (!authExpiredReported)
+            {
+                authExpiredReported = true;
+                qWarning().noquote()
+                    << QStringLiteral("检测到会话认证已过期（invalid SID），正在终止核心进程以更新连接状态");
+                emit error(ZJU_ERROR::AUTH_EXPIRED);
+            }
             break;
         case CoreOutputEvent::ClientFailed:
             emit error(ZJU_ERROR::CLIENT_FAILED);
@@ -232,6 +244,10 @@ QString ZjuConnectProcess::copyCoreForAppImage(const QString &programPath)
 
 void ZjuConnectProcess::start(const ConnectionProfile &profile)
 {
+    stopRequested = false;
+    authExpiredReported = false;
+    ++processGeneration;
+
     if (socks5HealthProxy != nullptr)
     {
         socks5HealthProxy->stop();
@@ -372,6 +388,17 @@ void ZjuConnectProcess::stop()
     {
         stopRequested = true;
         zjuConnectProcess->terminate();
+        const quint64 generationAtStop = processGeneration;
+        QTimer::singleShot(3000, this, [this, generationAtStop]()
+        {
+            if (processGeneration == generationAtStop
+                && zjuConnectProcess != nullptr
+                && zjuConnectProcess->state() != QProcess::NotRunning)
+            {
+                qWarning().noquote() << QStringLiteral("核心进程未能及时退出，强制终止");
+                zjuConnectProcess->kill();
+            }
+        });
     }
     else
     {

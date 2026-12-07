@@ -97,6 +97,8 @@ private:
     void applyAppearancePreferences(bool preserveWindowFocus);
     bool shouldKeepRunningInBackground() const;
     void closeActiveWindow();
+    void triggerManualUpdateCheck();
+    void finishManualUpdateCheckUi();
 
     void selectProfile(const QString &profileId);
     void createProfile();
@@ -121,6 +123,7 @@ private:
     QMenu *trayMenu = nullptr;
     QAction *trayDisconnectAllAction = nullptr;
     QAction *trayShowAction = nullptr;
+    QAction *trayCheckUpdateAction = nullptr;
     QAction *traySettingsAction = nullptr;
     QAction *trayCloseAction = nullptr;
     QAction *toggleSelectedProfileAction = nullptr;
@@ -151,6 +154,7 @@ private:
     bool quittingInProgress = false;
     bool allowActivateRestore = false;
     bool hasShownBackgroundHideNotice = false;
+    bool manualUpdateCheckPending = false;
     quint64 socksCopyToken = 0;
     quint64 httpCopyToken = 0;
     bool socksEndpointCopied = false;

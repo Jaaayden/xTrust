@@ -205,6 +205,16 @@ QPushButton#emptyProfileCreateButton {
     padding: 0 14px;
 }
 
+QPushButton#checkUpdatePushButton {
+    min-height: 32px;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0 12px;
+}
+
 QPushButton#inspectorSettingsButton,
 QPushButton#inspectorGuideButton,
 QPushButton#inspectorSystemProxyButton {

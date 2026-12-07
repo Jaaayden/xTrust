@@ -159,9 +159,12 @@ ConnectionUiController::ConnectionUiController(
             );
             if (error != ZJU_ERROR::NONE)
             {
+                const QString message = error == ZJU_ERROR::AUTH_EXPIRED
+                    ? QStringLiteral("配置「%1」登录会话已过期并断开，请重新连接。").arg(name)
+                    : QStringLiteral("配置「%1」意外断开！").arg(name);
                 this->notificationHandler(
                     QStringLiteral("VPN - ") + name,
-                    QStringLiteral("配置「%1」意外断开！").arg(name),
+                    message,
                     QSystemTrayIcon::MessageIcon::Warning
                 );
             }

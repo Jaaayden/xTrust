@@ -1076,8 +1076,11 @@
        </item>
        <item row="11" column="1" colspan="3">
         <widget class="QLineEdit" name="keepAliveUrlLineEdit">
+         <property name="toolTip">
+          <string>需先勾选下方的「定时保活」开关才会生效；留空时由核心按默认心跳保活</string>
+         </property>
          <property name="placeholderText">
-          <string>用于定时保活的 URL，留空为 DNS 保活</string>
+          <string>需先勾选「定时保活」才生效，留空使用默认保活</string>
          </property>
         </widget>
        </item>

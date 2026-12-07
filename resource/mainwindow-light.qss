@@ -284,6 +284,7 @@ QPushButton#disconnectAllPushButton:disabled {
 }
 
 /* Secondary & Ghost Buttons */
+QPushButton#checkUpdatePushButton,
 QPushButton#inspectorSettingsButton,
 QPushButton#inspectorGuideButton,
 QPushButton#inspectorSystemProxyButton,
@@ -293,6 +294,7 @@ QComboBox#logFilterComboBox {
     color: #344054;
 }
 
+QPushButton#checkUpdatePushButton:hover,
 QPushButton#inspectorSettingsButton:hover,
 QPushButton#inspectorGuideButton:hover,
 QPushButton#inspectorSystemProxyButton:hover,
@@ -301,6 +303,7 @@ QComboBox#logFilterComboBox:hover {
     border-color: #D0D5DD;
 }
 
+QPushButton#checkUpdatePushButton:pressed,
 QPushButton#inspectorSettingsButton:pressed,
 QPushButton#inspectorGuideButton:pressed,
 QPushButton#inspectorSystemProxyButton:pressed {
@@ -335,6 +338,7 @@ QToolButton#profileCardMoreButton:pressed {
     background: #E4E7EC;
 }
 
+QPushButton#checkUpdatePushButton:disabled,
 QPushButton#inspectorSettingsButton:disabled,
 QPushButton#inspectorGuideButton:disabled,
 QPushButton#inspectorSystemProxyButton:disabled,

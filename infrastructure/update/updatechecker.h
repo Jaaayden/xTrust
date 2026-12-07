@@ -66,6 +66,7 @@ signals:
     void checkFailed(UpdateComponent component, const QString &reason);
     void uiUpdateAvailable(const QString &version);
     void uiReleaseAvailable(const ReleaseInfo &releaseInfo);
+    void uiUpToDate(const QString &currentVersion, const QString &latestVersion);
 
 private:
     void handleUiReply(QNetworkReply *reply);
