@@ -10,13 +10,13 @@ ConnectionProfile SettingsProfileLoader::load(
     ConnectionProfile profile;
     profile.profileId = profileId;
     const QString easyconnectAuthType = settings.value(
-        "ZJUConnect/EasyConnectAuthType",
+        "VPN/EasyConnectAuthType",
         settings.value("Credential/CertFile", "").toString().isEmpty()
             ? "password"
             : "certificate"
     ).toString();
     const bool useCertificate =
-        settings.value("ZJUConnect/Protocol").toString() == "easyconnect"
+        settings.value("VPN/Protocol").toString() == "easyconnect"
         && easyconnectAuthType == "certificate";
     profile.credentials = {
         username,
@@ -30,74 +30,73 @@ ConnectionProfile SettingsProfileLoader::load(
                   settings.value("Credential/CertPassword", "").toByteArray()
               )
             : QString(),
-        settings.value("ZJUConnect/CredentialsAsArguments", false).toBool()
+        settings.value("VPN/CredentialsAsArguments", false).toBool()
     };
 
-    const QString countryCode = settings.value("ZJUConnect/PhoneCountryCode").toString();
-    const QString phoneNumber = settings.value("ZJUConnect/PhoneNumber").toString();
+    const QString countryCode = settings.value("VPN/PhoneCountryCode").toString();
+    const QString phoneNumber = settings.value("VPN/PhoneNumber").toString();
     const QString phone = !countryCode.isEmpty() && !phoneNumber.isEmpty()
         ? countryCode + "-" + phoneNumber
         : QString();
     profile.endpoint = {
-        settings.value("ZJUConnect/Protocol").toString(),
-        settings.value("ZJUConnect/AuthType").toString(),
-        settings.value("ZJUConnect/LoginDomain").toString(),
+        settings.value("VPN/Protocol").toString(),
+        settings.value("VPN/AuthType").toString(),
+        settings.value("VPN/LoginDomain").toString(),
         phone,
-        settings.value("ZJUConnect/ServerAddress").toString(),
-        settings.value("ZJUConnect/ServerPort").toInt()
+        settings.value("VPN/ServerAddress").toString(),
+        settings.value("VPN/ServerPort").toInt()
     };
 
     profile.dns = {
-        settings.value("ZJUConnect/DNS").toString(),
-        settings.value("ZJUConnect/DNSAuto").toBool(),
-        settings.value("ZJUConnect/SecondaryDNS").toString(),
-        settings.value("ZJUConnect/DNSTTL").toInt(),
-        settings.value("ZJUConnect/DisableZJUDNS").toBool(),
-        settings.value("ZJUConnect/CustomDNS", "").toString(),
-        settings.value("ZJUConnect/LocalDNSServer", "").toString(),
-        settings.value("ZJUConnect/DNSServerBind", "").toString()
+        settings.value("VPN/DNS").toString(),
+        settings.value("VPN/DNSAuto").toBool(),
+        settings.value("VPN/SecondaryDNS").toString(),
+        settings.value("VPN/DNSTTL").toInt(),
+        settings.value("VPN/DisableRemoteDNS").toBool(),
+        settings.value("VPN/CustomDNS", "").toString(),
+        settings.value("VPN/LocalDNSServer", "").toString(),
+        settings.value("VPN/DNSServerBind", "").toString()
     };
 
-    const QString bindPrefix = settings.value("ZJUConnect/OutsideAccess", false).toBool()
+    const QString bindPrefix = settings.value("VPN/OutsideAccess", false).toBool()
         ? "[::]:"
         : "127.0.0.1:";
     profile.proxy = {
-        bindPrefix + QString::number(settings.value("ZJUConnect/SOCKS5Port").toInt()),
-        bindPrefix + QString::number(settings.value("ZJUConnect/HTTPPort").toInt()),
-        settings.value("ZJUConnect/ShadowsocksURL").toString(),
-        settings.value("ZJUConnect/DialDirectProxy").toString(),
-        settings.value("ZJUConnect/ProxyAll").toBool(),
-        settings.value("ZJUConnect/CustomProxyDomain", "").toString()
+        bindPrefix + QString::number(settings.value("VPN/SOCKS5Port").toInt()),
+        bindPrefix + QString::number(settings.value("VPN/HTTPPort").toInt()),
+        settings.value("VPN/ShadowsocksURL").toString(),
+        settings.value("VPN/DialDirectProxy").toString(),
+        settings.value("VPN/ProxyAll").toBool(),
+        settings.value("VPN/CustomProxyDomain", "").toString()
     };
 
     profile.tunnel = {
-        settings.value("ZJUConnect/TUNMode").toBool(),
-        settings.value("ZJUConnect/AddRoute").toBool(),
-        settings.value("ZJUConnect/DNSHijack").toBool(),
-        settings.value("ZJUConnect/FakeIP").toBool(),
-        settings.value("ZJUConnect/TCPTunnelMode").toBool(),
-        settings.value("ZJUConnect/TCPPortForwarding").toString(),
-        settings.value("ZJUConnect/UDPPortForwarding").toString()
+        settings.value("VPN/TUNMode").toBool(),
+        settings.value("VPN/AddRoute").toBool(),
+        settings.value("VPN/DNSHijack").toBool(),
+        settings.value("VPN/FakeIP").toBool(),
+        settings.value("VPN/TCPTunnelMode").toBool(),
+        settings.value("VPN/TCPPortForwarding").toString(),
+        settings.value("VPN/UDPPortForwarding").toString()
     };
 
     profile.behavior = {
-        settings.value("ZJUConnect/UpdateBestNodesInterval", 300).toInt(),
-        !settings.value("ZJUConnect/MultiLine").toBool(),
-        !settings.value("ZJUConnect/KeepAlive").toBool(),
-        settings.value("ZJUConnect/KeepAliveURL", "").toString(),
-        settings.value("ZJUConnect/BindInterface", "").toString(),
-        settings.value("ZJUConnect/AutoDetectInterface", false).toBool(),
-        settings.value("ZJUConnect/SkipDomainResource").toBool(),
-        settings.value("ZJUConnect/DisableServerConfig").toBool(),
-        !settings.value("ZJUConnect/ZJUDefault").toBool()
+        settings.value("VPN/UpdateBestNodesInterval", 300).toInt(),
+        !settings.value("VPN/MultiLine").toBool(),
+        !settings.value("VPN/KeepAlive").toBool(),
+        settings.value("VPN/KeepAliveURL", "").toString(),
+        settings.value("VPN/BindInterface", "").toString(),
+        settings.value("VPN/AutoDetectInterface", false).toBool(),
+        settings.value("VPN/SkipDomainResource").toBool(),
+        settings.value("VPN/DisableServerConfig").toBool()
     };
 
     profile.debug = {
-        settings.value("ZJUConnect/Debug").toBool(),
-        settings.value("ZJUConnect/DebugPCAP", false).toBool(),
-        settings.value("ZJUConnect/DebugTLSLog", false).toBool()
+        settings.value("VPN/Debug").toBool(),
+        settings.value("VPN/DebugPCAP", false).toBool(),
+        settings.value("VPN/DebugTLSLog", false).toBool()
     };
 
-    profile.extraArguments = settings.value("ZJUConnect/ExtraArguments", "").toString();
+    profile.extraArguments = settings.value("VPN/ExtraArguments", "").toString();
     return profile;
 }

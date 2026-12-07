@@ -11,6 +11,8 @@
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QProcess;
+class QTimer;
 
 struct ReleaseAsset
 {
@@ -51,6 +53,7 @@ class UpdateChecker : public QObject
 
 public:
     explicit UpdateChecker(QObject *parent = nullptr);
+    ~UpdateChecker() override;
 
     const VersionInfo &versionInfo() const;
     void markDisabled();
@@ -69,12 +72,20 @@ signals:
     void uiUpToDate(const QString &currentVersion, const QString &latestVersion);
 
 private:
+    void startCoreVersionCheck();
+    void logCoreUpdateIfReady();
     void handleUiReply(QNetworkReply *reply);
     void handleCoreReply(QNetworkReply *reply);
 
     VersionInfo versions;
     QNetworkAccessManager *uiNetworkManager;
     QNetworkAccessManager *coreNetworkManager;
+    QProcess *coreVersionProcess = nullptr;
+    QTimer *coreVersionTimeoutTimer = nullptr;
+    quint64 coreVersionGeneration = 0;
+    bool coreVersionResolved = false;
+    bool coreLatestResolved = false;
+    bool coreUpdateLogged = false;
 };
 
 #endif // UPDATECHECKER_H

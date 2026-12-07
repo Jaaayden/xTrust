@@ -1,17 +1,11 @@
 # xTrust
 
-*基于 EZ4Connect 与 ZJU-Connect 的跨平台校园 VPN 客户端*
+*面向 aTrust 的跨平台 VPN 客户端（同时兼容 EasyConnect）*
 
 ![Action](https://github.com/Jaaayden/xTrust/actions/workflows/build.yml/badge.svg)
 ![Release](https://img.shields.io/github/v/release/Jaaayden/xTrust)
 ![Downloads](https://img.shields.io/github/downloads/Jaaayden/xTrust/total)
 ![License](https://img.shields.io/github/license/Jaaayden/xTrust)
-
-改进的 ZJU-Connect 图形界面
-
-## 🎉 现已正式提供 aTrust 支持
-
-如使用中遇到问题，可加入 ZJU-Connect 用户反馈 QQ 群 1037726410 交流。
 
 <div align="center">
 <img src="docs/main.png" width="600px">
@@ -33,13 +27,13 @@
 
 1. 跟随配置向导进行服务器与账户设置，或在“设置”中手动配置；
 
-2. 在主界面中点击“连接服务器”。如果只需进行校园网页浏览，则选择“设置系统代理”后即可使用。
+2. 在主界面中点击“连接服务器”。如果只需代理浏览器流量，则选择“设置系统代理”后即可使用。
 
 如果需要配合 Clash / Mihomo 进行高级的分流操作，可以参见： [高级使用方式](docs/ADVANCED_USAGE.md)
 
 ## 路线图
 
-如有更多好的建议，可以在 Issue 中或是 OSA 群里提出！
+如有更多好的建议，欢迎在 GitHub Issues 中提出！
 
 - [X] 支持 macOS 系统
 - [X] 支持 Linux 系统
@@ -61,5 +55,3 @@
 - [chenx-dust/EZ4Connect](https://github.com/chenx-dust/EZ4Connect)
 - [Mythologyli/ZJU-Connect-for-Windows](https://github.com/Mythologyli/ZJU-Connect-for-Windows)
 - [Mythologyli/zju-connect](https://github.com/Mythologyli/zju-connect)
-
-> 欢迎加入 HITSZ 开源技术协会 [@hitszosa](https://github.com/hitszosa)

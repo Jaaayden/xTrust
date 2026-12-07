@@ -23,49 +23,48 @@ bool loadsSettingsIntoTypedProfile()
         "Credential/CertPassword",
         QString(QStringLiteral("cert-password").toUtf8().toBase64())
     );
-    settings.setValue("ZJUConnect/Protocol", "atrust");
-    settings.setValue("ZJUConnect/AuthType", "cas");
-    settings.setValue("ZJUConnect/LoginDomain", "domain");
-    settings.setValue("ZJUConnect/PhoneCountryCode", "86");
-    settings.setValue("ZJUConnect/PhoneNumber", "123456");
-    settings.setValue("ZJUConnect/ServerAddress", "vpn.example.edu");
-    settings.setValue("ZJUConnect/ServerPort", 8443);
-    settings.setValue("ZJUConnect/DNS", "10.0.0.1");
-    settings.setValue("ZJUConnect/DNSAuto", false);
-    settings.setValue("ZJUConnect/SecondaryDNS", "10.0.0.2");
-    settings.setValue("ZJUConnect/LocalDNSServer", "223.5.5.5:53");
-    settings.setValue("ZJUConnect/DNSServerBind", "127.0.0.1:5353");
-    settings.setValue("ZJUConnect/DNSTTL", 60);
-    settings.setValue("ZJUConnect/DisableZJUDNS", true);
-    settings.setValue("ZJUConnect/CustomDNS", "example.org=1.1.1.1");
-    settings.setValue("ZJUConnect/OutsideAccess", true);
-    settings.setValue("ZJUConnect/SOCKS5Port", 1080);
-    settings.setValue("ZJUConnect/HTTPPort", 1081);
-    settings.setValue("ZJUConnect/ShadowsocksURL", "ss://url");
-    settings.setValue("ZJUConnect/DialDirectProxy", "http://direct");
-    settings.setValue("ZJUConnect/ProxyAll", true);
-    settings.setValue("ZJUConnect/CustomProxyDomain", "example.org");
-    settings.setValue("ZJUConnect/TUNMode", true);
-    settings.setValue("ZJUConnect/AddRoute", true);
-    settings.setValue("ZJUConnect/DNSHijack", true);
-    settings.setValue("ZJUConnect/FakeIP", true);
-    settings.setValue("ZJUConnect/TCPTunnelMode", true);
-    settings.setValue("ZJUConnect/TCPPortForwarding", "tcp-forward");
-    settings.setValue("ZJUConnect/UDPPortForwarding", "udp-forward");
-    settings.setValue("ZJUConnect/UpdateBestNodesInterval", 30);
-    settings.setValue("ZJUConnect/CredentialsAsArguments", true);
-    settings.setValue("ZJUConnect/MultiLine", false);
-    settings.setValue("ZJUConnect/KeepAlive", false);
-    settings.setValue("ZJUConnect/KeepAliveURL", "https://keepalive");
-    settings.setValue("ZJUConnect/BindInterface", "en0");
-    settings.setValue("ZJUConnect/AutoDetectInterface", true);
-    settings.setValue("ZJUConnect/SkipDomainResource", true);
-    settings.setValue("ZJUConnect/DisableServerConfig", true);
-    settings.setValue("ZJUConnect/ZJUDefault", false);
-    settings.setValue("ZJUConnect/Debug", true);
-    settings.setValue("ZJUConnect/DebugPCAP", true);
-    settings.setValue("ZJUConnect/DebugTLSLog", true);
-    settings.setValue("ZJUConnect/ExtraArguments", "-foo bar");
+    settings.setValue("VPN/Protocol", "atrust");
+    settings.setValue("VPN/AuthType", "cas");
+    settings.setValue("VPN/LoginDomain", "domain");
+    settings.setValue("VPN/PhoneCountryCode", "86");
+    settings.setValue("VPN/PhoneNumber", "123456");
+    settings.setValue("VPN/ServerAddress", "vpn.example.edu");
+    settings.setValue("VPN/ServerPort", 8443);
+    settings.setValue("VPN/DNS", "10.0.0.1");
+    settings.setValue("VPN/DNSAuto", false);
+    settings.setValue("VPN/SecondaryDNS", "10.0.0.2");
+    settings.setValue("VPN/LocalDNSServer", "223.5.5.5:53");
+    settings.setValue("VPN/DNSServerBind", "127.0.0.1:5353");
+    settings.setValue("VPN/DNSTTL", 60);
+    settings.setValue("VPN/DisableRemoteDNS", true);
+    settings.setValue("VPN/CustomDNS", "example.org=1.1.1.1");
+    settings.setValue("VPN/OutsideAccess", true);
+    settings.setValue("VPN/SOCKS5Port", 1080);
+    settings.setValue("VPN/HTTPPort", 1081);
+    settings.setValue("VPN/ShadowsocksURL", "ss://url");
+    settings.setValue("VPN/DialDirectProxy", "http://direct");
+    settings.setValue("VPN/ProxyAll", true);
+    settings.setValue("VPN/CustomProxyDomain", "example.org");
+    settings.setValue("VPN/TUNMode", true);
+    settings.setValue("VPN/AddRoute", true);
+    settings.setValue("VPN/DNSHijack", true);
+    settings.setValue("VPN/FakeIP", true);
+    settings.setValue("VPN/TCPTunnelMode", true);
+    settings.setValue("VPN/TCPPortForwarding", "tcp-forward");
+    settings.setValue("VPN/UDPPortForwarding", "udp-forward");
+    settings.setValue("VPN/UpdateBestNodesInterval", 30);
+    settings.setValue("VPN/CredentialsAsArguments", true);
+    settings.setValue("VPN/MultiLine", false);
+    settings.setValue("VPN/KeepAlive", false);
+    settings.setValue("VPN/KeepAliveURL", "https://keepalive");
+    settings.setValue("VPN/BindInterface", "en0");
+    settings.setValue("VPN/AutoDetectInterface", true);
+    settings.setValue("VPN/SkipDomainResource", true);
+    settings.setValue("VPN/DisableServerConfig", true);
+    settings.setValue("VPN/Debug", true);
+    settings.setValue("VPN/DebugPCAP", true);
+    settings.setValue("VPN/DebugTLSLog", true);
+    settings.setValue("VPN/ExtraArguments", "-foo bar");
 
     const ConnectionProfile profile =
         SettingsProfileLoader::load(settings, "campus", "alice", "secret");
@@ -88,7 +87,7 @@ bool loadsSettingsIntoTypedProfile()
         && !profile.dns.automatic
         && profile.dns.secondary == "10.0.0.2"
         && profile.dns.ttl == 60
-        && profile.dns.disableZjuDns
+        && profile.dns.disableRemoteDns
         && profile.dns.custom == "example.org=1.1.1.1"
         && profile.dns.localDnsServer == "223.5.5.5:53"
         && profile.dns.dnsServerBind == "127.0.0.1:5353"
@@ -113,7 +112,6 @@ bool loadsSettingsIntoTypedProfile()
         && profile.behavior.autoDetectInterface
         && profile.behavior.skipDomainResource
         && profile.behavior.disableServerConfig
-        && profile.behavior.disableZjuConfig
         && profile.debug.detailedOutput
         && profile.debug.capturePcap
         && profile.debug.exportTlsKeys
@@ -137,7 +135,6 @@ bool usesCompatibleDefaults()
         && !profile.credentials.passAsArguments
         && profile.behavior.disableMultiLine
         && profile.behavior.disableKeepAlive
-        && profile.behavior.disableZjuConfig
         && profile.dns.localDnsServer.isEmpty()
         && profile.dns.dnsServerBind.isEmpty()
         && !profile.debug.detailedOutput
@@ -156,14 +153,14 @@ bool respectsEasyConnectAuthenticationMode()
 {
     QTemporaryDir directory;
     QSettings settings(directory.filePath("easyconnect.ini"), QSettings::IniFormat);
-    settings.setValue("ZJUConnect/Protocol", "easyconnect");
+    settings.setValue("VPN/Protocol", "easyconnect");
     settings.setValue("Credential/CertFile", "/tmp/client.p12");
     settings.setValue(
         "Credential/CertPassword",
         QString(QStringLiteral("cert-password").toUtf8().toBase64())
     );
 
-    settings.setValue("ZJUConnect/EasyConnectAuthType", "password");
+    settings.setValue("VPN/EasyConnectAuthType", "password");
     const ConnectionProfile passwordProfile =
         SettingsProfileLoader::load(settings, "", "alice", "secret");
     if (!passwordProfile.credentials.certFile.isEmpty()
@@ -173,7 +170,7 @@ bool respectsEasyConnectAuthenticationMode()
         return false;
     }
 
-    settings.setValue("ZJUConnect/EasyConnectAuthType", "certificate");
+    settings.setValue("VPN/EasyConnectAuthType", "certificate");
     const ConnectionProfile certificateProfile =
         SettingsProfileLoader::load(settings, "", "", "");
     const bool passed =

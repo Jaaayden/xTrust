@@ -64,7 +64,7 @@ private:
         const QString &profileId,
         bool skipExternalConflictPrompt = false
     );
-    void showConnectionError(const QString &displayName, ZJU_ERROR error);
+    void showConnectionError(const QString &displayName, CoreError error);
     QString displayName(const QString &profileId) const;
 
     QWidget *parentWidget;

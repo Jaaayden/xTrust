@@ -56,7 +56,7 @@ bool queuesAndLabelsConcurrentAuthDialogs()
 {
     QTemporaryDir dir;
     QSettings vpn2Settings(dir.filePath("vpn2.ini"), QSettings::IniFormat);
-    vpn2Settings.setValue("ZJUConnect/Protocol", "atrust");
+    vpn2Settings.setValue("VPN/Protocol", "atrust");
     vpn2Settings.sync();
 
     QWidget parent;
@@ -131,18 +131,18 @@ bool propagatesSsoAutoLoginConfigAndSilentMode()
 {
     QTemporaryDir dir;
     QSettings ssoSettings(dir.filePath("sso.ini"), QSettings::IniFormat);
-    ssoSettings.setValue("ZJUConnect/Protocol", "atrust");
-    ssoSettings.setValue("ZJUConnect/AuthType", "cas");
-    ssoSettings.setValue("ZJUConnect/ServerAddress", "127.0.0.1");
-    ssoSettings.setValue("ZJUConnect/ServerPort", 1);
-    ssoSettings.setValue("ZJUConnect/LoginURL", "about:blank");
+    ssoSettings.setValue("VPN/Protocol", "atrust");
+    ssoSettings.setValue("VPN/AuthType", "cas");
+    ssoSettings.setValue("VPN/ServerAddress", "127.0.0.1");
+    ssoSettings.setValue("VPN/ServerPort", 1);
+    ssoSettings.setValue("VPN/LoginURL", "about:blank");
     ssoSettings.setValue("Credential/Username", "stu01");
     ssoSettings.setValue(
         "Credential/Password",
         QString(QStringLiteral("p@ss\"</script>'\\").toUtf8().toBase64())
     );
-    ssoSettings.setValue("ZJUConnect/SsoAutoLogin", true);
-    ssoSettings.setValue("ZJUConnect/SsoSilentAutoLogin", true);
+    ssoSettings.setValue("VPN/SsoAutoLogin", true);
+    ssoSettings.setValue("VPN/SsoSilentAutoLogin", true);
     ssoSettings.sync();
 
     QWidget parent;
@@ -201,7 +201,7 @@ bool propagatesSsoAutoLoginConfigAndSilentMode()
         return false;
     }
 
-    ssoSettings.setValue("ZJUConnect/SsoSilentAutoLogin", false);
+    ssoSettings.setValue("VPN/SsoSilentAutoLogin", false);
     ssoSettings.sync();
     coordinator.requestSsoLogin("sso");
     QApplication::processEvents();
@@ -226,13 +226,13 @@ bool persistsCapturedCredentialsOnCallback()
 {
     QTemporaryDir dir;
     QSettings ssoSettings(dir.filePath("sso_capture.ini"), QSettings::IniFormat);
-    ssoSettings.setValue("ZJUConnect/Protocol", "atrust");
-    ssoSettings.setValue("ZJUConnect/AuthType", "cas");
-    ssoSettings.setValue("ZJUConnect/ServerAddress", "vpn.example.com");
-    ssoSettings.setValue("ZJUConnect/ServerPort", 443);
-    ssoSettings.setValue("ZJUConnect/LoginURL", "about:blank");
-    ssoSettings.setValue("ZJUConnect/SsoAutoLogin", false);
-    ssoSettings.setValue("ZJUConnect/SsoSilentAutoLogin", false);
+    ssoSettings.setValue("VPN/Protocol", "atrust");
+    ssoSettings.setValue("VPN/AuthType", "cas");
+    ssoSettings.setValue("VPN/ServerAddress", "vpn.example.com");
+    ssoSettings.setValue("VPN/ServerPort", 443);
+    ssoSettings.setValue("VPN/LoginURL", "about:blank");
+    ssoSettings.setValue("VPN/SsoAutoLogin", false);
+    ssoSettings.setValue("VPN/SsoSilentAutoLogin", false);
     ssoSettings.sync();
 
     QWidget parent;
@@ -318,19 +318,19 @@ bool persistsCapturedCredentialsOnCallback()
     );
     if (ssoSettings.value("Credential/Username").toString() != QLatin1String("manual_user")
         || persistedPass != QLatin1String("manual_p@ss!")
-        || !ssoSettings.value("ZJUConnect/SsoAutoLogin").toBool()
+        || !ssoSettings.value("VPN/SsoAutoLogin").toBool()
         || !submittedUrl.contains("ticket=ST-999"))
     {
         qCritical() << "Captured credentials were not persisted properly:"
                     << ssoSettings.value("Credential/Username")
                     << persistedPass
-                    << ssoSettings.value("ZJUConnect/SsoAutoLogin")
+                    << ssoSettings.value("VPN/SsoAutoLogin")
                     << submittedUrl;
         return false;
     }
 
     // Verify unchecked rememberCredentialsCheckBox does NOT overwrite saved credentials
-    ssoSettings.setValue("ZJUConnect/SsoAutoLogin", false);
+    ssoSettings.setValue("VPN/SsoAutoLogin", false);
     ssoSettings.sync();
     submittedUrl.clear();
     coordinator.requestSsoLogin("sso");
@@ -364,7 +364,7 @@ bool persistsCapturedCredentialsOnCallback()
         return false;
     }
     if (ssoSettings.value("Credential/Username").toString() != QLatin1String("manual_user")
-        || ssoSettings.value("ZJUConnect/SsoAutoLogin").toBool())
+        || ssoSettings.value("VPN/SsoAutoLogin").toBool())
     {
         qCritical() << "Credentials should not be persisted when checkbox is unchecked";
         return false;

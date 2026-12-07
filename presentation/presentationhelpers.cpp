@@ -23,7 +23,7 @@ void PresentationHelpers::showAboutDialog(QWidget *parent)
     const QString repository = ApplicationConstants::RepositoryName;
     messageBox.setText(
         QApplication::applicationDisplayName() + " " + QApplication::applicationVersion() +
-        "<br>基于 EZ4Connect 与 ZJU-Connect 的图形界面客户端" +
+        "<br>面向 aTrust 的跨平台 VPN 图形界面客户端" +
         "<br>维护者：<a href='https://github.com/Jaaayden'>Jaaayden</a>" +
         "<br>项目主页：<a href='https://github.com/" + repository +
         "'>https://github.com/" + repository + "</a>" +

@@ -5,7 +5,7 @@
 #include "application/connectionmanager.h"
 #include "application/profileservice.h"
 #include "application/systemproxysession.h"
-#include "infrastructure/coreprocess/zjuconnectprocess.h"
+#include "infrastructure/coreprocess/coreprocessrunner.h"
 #include "infrastructure/platform/platformsystemproxybackend.h"
 #include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/update/updatechecker.h"
@@ -23,7 +23,7 @@ MainWindowCoordinator::MainWindowCoordinator(
           this
       )),
       connectionManager(new ConnectionManager(
-          []() { return new ZjuConnectProcess(); },
+          []() { return new CoreProcessRunner(); },
           this
       )),
       systemProxySession(new SystemProxySession(
@@ -143,7 +143,7 @@ MainWindowCoordinator::MainWindowCoordinator(
         connectionManager,
         &ConnectionManager::finished,
         this,
-        [this](const QString &profileId, ZJU_ERROR)
+        [this](const QString &profileId, CoreError)
         {
             if (systemProxySession->isEnabled()
                 && proxyOwnerProfileId.has_value()

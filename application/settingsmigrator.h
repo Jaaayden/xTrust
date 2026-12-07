@@ -13,6 +13,8 @@ enum class SettingsMigrationAction
 class SettingsMigrator
 {
 public:
+    static void migrateLegacyVpnGroup(QSettings &settings);
+    static void importFrom(const QSettings &source, QSettings &target);
     static SettingsMigrationAction prepare(QSettings &settings);
     static void finish(QSettings &settings, bool resetToDefaults);
 };

@@ -1,7 +1,7 @@
 #ifndef CONNECTIONERROR_H
 #define CONNECTIONERROR_H
 
-enum class ZJU_ERROR
+enum class CoreError
 {
     NONE,
     INVALID_DETAIL,

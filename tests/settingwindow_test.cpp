@@ -62,17 +62,24 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
     const QString iniPath = QDir(tempDir.path()).filePath(QStringLiteral("test_profile.ini"));
     QSettings settings(iniPath, QSettings::IniFormat);
     DefaultSettings::reset(settings);
-    settings.setValue("ZJUConnect/Protocol", "atrust");
-    settings.setValue("ZJUConnect/AuthType", "cas");
-    settings.setValue("ZJUConnect/ServerAddress", "vpn.example.edu.cn");
-    settings.setValue("ZJUConnect/ServerPort", 443);
-    settings.setValue("ZJUConnect/KeepAlive", false);
-    settings.setValue("ZJUConnect/KeepAliveURL", "http://10.0.0.1/");
+    settings.setValue("VPN/Protocol", "atrust");
+    settings.setValue("VPN/AuthType", "cas");
+    settings.setValue("VPN/ServerAddress", "vpn.example.edu.cn");
+    settings.setValue("VPN/ServerPort", 443);
+    settings.setValue("VPN/KeepAlive", false);
+    settings.setValue("VPN/KeepAliveURL", "http://10.0.0.1/");
     settings.sync();
 
     auto *window = new SettingWindow(nullptr, &settings, QStringLiteral("example"), QStringLiteral("Example"), false);
     window->show();
     QApplication::processEvents();
+
+    if (window->findChild<ToggleSwitch *>(QStringLiteral("zjuDefaultSwitch")) != nullptr)
+    {
+        qCritical() << "zjuDefaultSwitch should have been removed";
+        delete window;
+        return false;
+    }
 
     auto *keepAliveSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("keepAliveSwitch"));
     auto *keepAliveUrlEdit = window->findChild<QLineEdit *>(QStringLiteral("keepAliveUrlLineEdit"));
@@ -219,9 +226,9 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
         return false;
     }
 
-    if (!settings.value("ZJUConnect/KeepAlive").toBool()
+    if (!settings.value("VPN/KeepAlive").toBool()
         || !settings.value("Common/AutoReconnect").toBool()
-        || !settings.value("ZJUConnect/SsoAutoLogin").toBool())
+        || !settings.value("VPN/SsoAutoLogin").toBool())
     {
         qCritical() << "Profile settings were not persisted by Apply";
         delete window;
@@ -278,6 +285,26 @@ bool testSettingWindowZeroProfileMode()
     QApplication::processEvents();
     return true;
 }
+bool testDefaultSettingsHaveNoPresetServer()
+{
+    QTemporaryDir tempDir;
+    const QString iniPath = QDir(tempDir.path()).filePath(QStringLiteral("defaults.ini"));
+    QSettings settings(iniPath, QSettings::IniFormat);
+    DefaultSettings::reset(settings);
+
+    const bool ok =
+        settings.value("VPN/Protocol").toString() == QLatin1String("atrust")
+        && settings.value("VPN/ServerAddress").toString().isEmpty()
+        && settings.value("VPN/LoginDomain").toString().isEmpty()
+        && settings.value("VPN/AuthType").toString().isEmpty()
+        && !settings.contains("VPN/ZJUDefault")
+        && settings.contains("VPN/DisableRemoteDNS");
+    if (!ok)
+    {
+        qCritical() << "DefaultSettings::reset still contains school presets or legacy keys";
+    }
+    return ok;
+}
 } // namespace
 
 int main(int argc, char *argv[])
@@ -291,7 +318,8 @@ int main(int argc, char *argv[])
 
     const bool ok = testToggleSwitchBehavior()
         && testSettingWindowLoadsAndSavesProfileSettings()
-        && testSettingWindowZeroProfileMode();
+        && testSettingWindowZeroProfileMode()
+        && testDefaultSettingsHaveNoPresetServer();
 
     QDir(testConfigDir).removeRecursively();
     return ok ? 0 : 1;

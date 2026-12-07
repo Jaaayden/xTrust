@@ -40,6 +40,7 @@ macdeployqt "$APP_PATH"
 rm -f "$APP_PATH/Contents/PlugIns/imageformats/libqpdf.dylib"
 rm -f "$APP_PATH/Contents/PlugIns/imageformats/libqsvg.dylib"
 rm -f "$APP_PATH/Contents/PlugIns/iconengines/libqsvgicon.dylib"
+rm -rf "$APP_PATH/Contents/Frameworks/QtSvg.framework"
 rm -f "$APP_PATH/Contents/PlugIns/networkinformation/libqglib.dylib"
 
 # Dynamically prune orphaned GLib helper dylibs if no remaining Mach-O binary references them

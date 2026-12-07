@@ -27,6 +27,7 @@
 
 #include "application/applicationconstants.h"
 #include "application/defaultsettings.h"
+#include "application/settingsmigrator.h"
 #include "infrastructure/platform/autostart.h"
 #include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/storage/applicationpaths.h"
@@ -739,11 +740,7 @@ QWidget *SettingWindow::createGeneralPage()
             return;
         }
         QSettings newSettings(filename, QSettings::IniFormat);
-        for (const QString &key : newSettings.allKeys())
-        {
-            settings->setValue(key, newSettings.value(key));
-        }
-        settings->sync();
+        SettingsMigrator::importFrom(newSettings, *settings);
         loadSettings();
         emit settingsApplied(this->profileId);
     });
@@ -821,7 +818,7 @@ QWidget *SettingWindow::createAuthPage()
     addCardRow(
         protocolLayout,
         QStringLiteral("VPN 协议"),
-        QStringLiteral("根据学校或企业 VPN 服务端类型选择对应协议"),
+        QStringLiteral("根据 VPN 服务端类型选择对应协议"),
         protocolSegment,
         false
     );
@@ -968,7 +965,7 @@ QWidget *SettingWindow::createAuthPage()
 
     usernameLineEdit = new QLineEdit;
     usernameLineEdit->setObjectName(QStringLiteral("usernameLineEdit"));
-    usernameLineEdit->setPlaceholderText(QStringLiteral("学号 / 工号 / 账号"));
+    usernameLineEdit->setPlaceholderText(QStringLiteral("账号 / 用户名"));
     addCardRow(
         credentialLayout,
         QStringLiteral("用户名"),
@@ -1096,7 +1093,7 @@ QWidget *SettingWindow::createNetworkPage()
 
     serverAddressLineEdit = new QLineEdit;
     serverAddressLineEdit->setObjectName(QStringLiteral("serverAddressLineEdit"));
-    serverAddressLineEdit->setPlaceholderText(QStringLiteral("vpn.example.edu.cn"));
+    serverAddressLineEdit->setPlaceholderText(QStringLiteral("vpn.example.com"));
     addCardRow(
         serverLayout,
         QStringLiteral("服务器地址"),
@@ -1211,14 +1208,14 @@ QWidget *SettingWindow::createNetworkPage()
     keepAliveUrlLineEdit->setObjectName(QStringLiteral("keepAliveUrlLineEdit"));
     keepAliveUrlLineEdit->setPlaceholderText(QStringLiteral("留空使用默认保活"));
     keepAliveUrlLineEdit->setToolTip(
-        QStringLiteral("填写校园内网轻量可达地址（如 http://10.x.x.x:port/），请勿填 xtrust.health.invalid")
+        QStringLiteral("填写内网轻量可达地址（如 http://10.x.x.x:port/），请勿填 xtrust.health.invalid")
     );
     connect(keepAliveSwitch, &QAbstractButton::toggled,
             keepAliveUrlLineEdit, &QWidget::setEnabled);
     addCardRow(
         proxyLayout,
         QStringLiteral("定时保活 URL"),
-        QStringLiteral("建议填写校内轻量可达地址，请勿填写虚拟测活域名"),
+        QStringLiteral("建议填写内网轻量可达地址，请勿填写虚拟测活域名"),
         keepAliveUrlLineEdit,
         true,
         StandardFieldWidth
@@ -1358,10 +1355,6 @@ QWidget *SettingWindow::createNetworkPage()
     disableDNSSwitch = new ToggleSwitch;
     disableDNSSwitch->setObjectName(QStringLiteral("disableDNSSwitch"));
     addCardRow(tunnelLayout, QStringLiteral("禁用内部 DNS"), QString(), disableDNSSwitch);
-
-    zjuDefaultSwitch = new ToggleSwitch;
-    zjuDefaultSwitch->setObjectName(QStringLiteral("zjuDefaultSwitch"));
-    addCardRow(tunnelLayout, QStringLiteral("ZJU 默认配置"), QString(), zjuDefaultSwitch);
 
     portForwardingPushButton = makeSecondaryButton(QStringLiteral("配置..."));
     connect(portForwardingPushButton, &QPushButton::clicked, this, [this]()
@@ -1657,7 +1650,7 @@ void SettingWindow::loadSettings()
     systemProxyBypassLineEdit->setText(settings->value("Common/SystemProxyBypass").toString());
 
     // Auth & credentials
-    if (settings->value("ZJUConnect/Protocol").toString() == QLatin1String("atrust"))
+    if (settings->value("VPN/Protocol").toString() == QLatin1String("atrust"))
     {
         atrustSegmentButton->setChecked(true);
     }
@@ -1666,7 +1659,7 @@ void SettingWindow::loadSettings()
         easyconnectSegmentButton->setChecked(true);
     }
 
-    const QString authType = settings->value("ZJUConnect/AuthType").toString();
+    const QString authType = settings->value("VPN/AuthType").toString();
     int authIdx = authTypeComboBox->findData(authType);
     if (authIdx < 0)
     {
@@ -1674,10 +1667,10 @@ void SettingWindow::loadSettings()
     }
     authTypeComboBox->setCurrentIndex(authIdx);
 
-    loginDomainLineEdit->setText(settings->value("ZJUConnect/LoginDomain").toString());
-    loginUrlLineEdit->setText(settings->value("ZJUConnect/LoginURL").toString());
-    countryCodeLineEdit->setText(settings->value("ZJUConnect/PhoneCountryCode").toString());
-    phoneNumberLineEdit->setText(settings->value("ZJUConnect/PhoneNumber").toString());
+    loginDomainLineEdit->setText(settings->value("VPN/LoginDomain").toString());
+    loginUrlLineEdit->setText(settings->value("VPN/LoginURL").toString());
+    countryCodeLineEdit->setText(settings->value("VPN/PhoneCountryCode").toString());
+    phoneNumberLineEdit->setText(settings->value("VPN/PhoneNumber").toString());
 
     usernameLineEdit->setText(settings->value("Credential/Username").toString());
     passwordLineEdit->setText(
@@ -1685,12 +1678,12 @@ void SettingWindow::loadSettings()
     );
     totpSecretLineEdit->setText(settings->value("Credential/TOTPSecret").toString());
     credentialsAsArgumentsSwitch->setChecked(
-        settings->value("ZJUConnect/CredentialsAsArguments", false).toBool()
+        settings->value("VPN/CredentialsAsArguments", false).toBool()
     );
 
-    ssoAutoLoginSwitch->setChecked(settings->value("ZJUConnect/SsoAutoLogin", false).toBool());
+    ssoAutoLoginSwitch->setChecked(settings->value("VPN/SsoAutoLogin", false).toBool());
     ssoSilentAutoLoginSwitch->setChecked(
-        settings->value("ZJUConnect/SsoSilentAutoLogin", true).toBool()
+        settings->value("VPN/SsoSilentAutoLogin", true).toBool()
     );
 
     certFileLineEdit->setText(settings->value("Credential/CertFile").toString());
@@ -1701,75 +1694,74 @@ void SettingWindow::loadSettings()
     updateProtocolControls();
 
     // Network & Tunnel
-    serverAddressLineEdit->setText(settings->value("ZJUConnect/ServerAddress").toString());
-    serverPortSpinBox->setValue(settings->value("ZJUConnect/ServerPort").toInt());
+    serverAddressLineEdit->setText(settings->value("VPN/ServerAddress").toString());
+    serverPortSpinBox->setValue(settings->value("VPN/ServerPort").toInt());
 
-    const bool dnsAuto = settings->value("ZJUConnect/DNSAuto").toBool();
+    const bool dnsAuto = settings->value("VPN/DNSAuto").toBool();
     dnsAutoSwitch->setChecked(dnsAuto);
-    dnsLineEdit->setText(settings->value("ZJUConnect/DNS").toString());
+    dnsLineEdit->setText(settings->value("VPN/DNS").toString());
     dnsLineEdit->setDisabled(dnsAuto);
 
-    secondaryDnsLineEdit->setText(settings->value("ZJUConnect/SecondaryDNS").toString());
+    secondaryDnsLineEdit->setText(settings->value("VPN/SecondaryDNS").toString());
     localDnsServerLineEdit->setText(
-        settings->value("ZJUConnect/LocalDNSServer", "").toString()
+        settings->value("VPN/LocalDNSServer", "").toString()
     );
     dnsServerBindLineEdit->setText(
-        settings->value("ZJUConnect/DNSServerBind", "").toString()
+        settings->value("VPN/DNSServerBind", "").toString()
     );
-    dnsTTLSpinBox->setValue(settings->value("ZJUConnect/DNSTTL").toInt());
+    dnsTTLSpinBox->setValue(settings->value("VPN/DNSTTL").toInt());
 
-    socks5PortSpinBox->setValue(settings->value("ZJUConnect/SOCKS5Port").toInt());
-    httpPortSpinBox->setValue(settings->value("ZJUConnect/HTTPPort").toInt());
-    outsideAccessSwitch->setChecked(settings->value("ZJUConnect/OutsideAccess").toBool());
+    socks5PortSpinBox->setValue(settings->value("VPN/SOCKS5Port").toInt());
+    httpPortSpinBox->setValue(settings->value("VPN/HTTPPort").toInt());
+    outsideAccessSwitch->setChecked(settings->value("VPN/OutsideAccess").toBool());
 
-    const bool keepAliveEnabled = settings->value("ZJUConnect/KeepAlive").toBool();
+    const bool keepAliveEnabled = settings->value("VPN/KeepAlive").toBool();
     keepAliveSwitch->setChecked(keepAliveEnabled);
-    keepAliveUrlLineEdit->setText(settings->value("ZJUConnect/KeepAliveURL", "").toString());
+    keepAliveUrlLineEdit->setText(settings->value("VPN/KeepAliveURL", "").toString());
     keepAliveUrlLineEdit->setEnabled(keepAliveEnabled);
 
-    const bool multiLineEnabled = settings->value("ZJUConnect/MultiLine").toBool();
+    const bool multiLineEnabled = settings->value("VPN/MultiLine").toBool();
     multiLineSwitch->setChecked(multiLineEnabled);
     updateBestNodesIntervalSpinBox->setValue(
-        settings->value("ZJUConnect/UpdateBestNodesInterval", 300).toInt()
+        settings->value("VPN/UpdateBestNodesInterval", 300).toInt()
     );
     updateBestNodesIntervalSpinBox->setEnabled(multiLineEnabled);
-    shadowsocksUrlLineEdit->setText(settings->value("ZJUConnect/ShadowsocksURL").toString());
-    dialDirectProxyLineEdit->setText(settings->value("ZJUConnect/DialDirectProxy").toString());
-    bindInterfaceLineEdit->setText(settings->value("ZJUConnect/BindInterface", "").toString());
+    shadowsocksUrlLineEdit->setText(settings->value("VPN/ShadowsocksURL").toString());
+    dialDirectProxyLineEdit->setText(settings->value("VPN/DialDirectProxy").toString());
+    bindInterfaceLineEdit->setText(settings->value("VPN/BindInterface", "").toString());
     autoDetectInterfaceSwitch->setChecked(
-        settings->value("ZJUConnect/AutoDetectInterface", false).toBool()
+        settings->value("VPN/AutoDetectInterface", false).toBool()
     );
 
-    const bool tunEnabled = settings->value("ZJUConnect/TUNMode").toBool();
+    const bool tunEnabled = settings->value("VPN/TUNMode").toBool();
     tunSwitch->setChecked(tunEnabled);
-    routeSwitch->setChecked(settings->value("ZJUConnect/AddRoute").toBool());
-    dnsHijackSwitch->setChecked(settings->value("ZJUConnect/DNSHijack").toBool());
-    fakeIPSwitch->setChecked(settings->value("ZJUConnect/FakeIP").toBool());
+    routeSwitch->setChecked(settings->value("VPN/AddRoute").toBool());
+    dnsHijackSwitch->setChecked(settings->value("VPN/DNSHijack").toBool());
+    fakeIPSwitch->setChecked(settings->value("VPN/FakeIP").toBool());
     routeSwitch->setEnabled(tunEnabled);
     dnsHijackSwitch->setEnabled(tunEnabled);
     fakeIPSwitch->setEnabled(tunEnabled);
 
-    tcpTunnelModeSwitch->setChecked(settings->value("ZJUConnect/TCPTunnelMode").toBool());
-    proxyAllSwitch->setChecked(settings->value("ZJUConnect/ProxyAll").toBool());
+    tcpTunnelModeSwitch->setChecked(settings->value("VPN/TCPTunnelMode").toBool());
+    proxyAllSwitch->setChecked(settings->value("VPN/ProxyAll").toBool());
     skipDomainResourceSwitch->setChecked(
-        settings->value("ZJUConnect/SkipDomainResource").toBool()
+        settings->value("VPN/SkipDomainResource").toBool()
     );
     disableServerConfigSwitch->setChecked(
-        settings->value("ZJUConnect/DisableServerConfig").toBool()
+        settings->value("VPN/DisableServerConfig").toBool()
     );
-    disableDNSSwitch->setChecked(settings->value("ZJUConnect/DisableZJUDNS").toBool());
-    zjuDefaultSwitch->setChecked(settings->value("ZJUConnect/ZJUDefault").toBool());
+    disableDNSSwitch->setChecked(settings->value("VPN/DisableRemoteDNS").toBool());
 
-    tcpPortForwarding = settings->value("ZJUConnect/TCPPortForwarding").toString();
-    udpPortForwarding = settings->value("ZJUConnect/UDPPortForwarding").toString();
-    customDNS = settings->value("ZJUConnect/CustomDNS").toString();
-    customProxyDomain = settings->value("ZJUConnect/CustomProxyDomain").toString();
-    extraArguments = settings->value("ZJUConnect/ExtraArguments").toString();
+    tcpPortForwarding = settings->value("VPN/TCPPortForwarding").toString();
+    udpPortForwarding = settings->value("VPN/UDPPortForwarding").toString();
+    customDNS = settings->value("VPN/CustomDNS").toString();
+    customProxyDomain = settings->value("VPN/CustomProxyDomain").toString();
+    extraArguments = settings->value("VPN/ExtraArguments").toString();
 
     // Debug
-    detailedDebugSwitch->setChecked(settings->value("ZJUConnect/Debug").toBool());
-    debugPcapSwitch->setChecked(settings->value("ZJUConnect/DebugPCAP", false).toBool());
-    debugTlsLogSwitch->setChecked(settings->value("ZJUConnect/DebugTLSLog", false).toBool());
+    detailedDebugSwitch->setChecked(settings->value("VPN/Debug").toBool());
+    debugPcapSwitch->setChecked(settings->value("VPN/DebugPCAP", false).toBool());
+    debugTlsLogSwitch->setChecked(settings->value("VPN/DebugTLSLog", false).toBool());
 }
 
 void SettingWindow::applySettings()
@@ -1812,7 +1804,7 @@ void SettingWindow::applySettings()
         QString(certPasswordLineEdit->text().toUtf8().toBase64())
     );
     settings->setValue(
-        "ZJUConnect/CredentialsAsArguments",
+        "VPN/CredentialsAsArguments",
         credentialsAsArgumentsSwitch->isChecked()
     );
 
@@ -1830,79 +1822,78 @@ void SettingWindow::applySettings()
         suppressProxyOverrideWarningSwitch->isChecked()
     );
 
-    settings->setValue("ZJUConnect/ServerAddress", serverAddressLineEdit->text());
-    settings->setValue("ZJUConnect/ServerPort", serverPortSpinBox->value());
-    settings->setValue("ZJUConnect/DNS", dnsLineEdit->text());
-    settings->setValue("ZJUConnect/DNSAuto", dnsAutoSwitch->isChecked());
-    settings->setValue("ZJUConnect/SecondaryDNS", secondaryDnsLineEdit->text());
+    settings->setValue("VPN/ServerAddress", serverAddressLineEdit->text());
+    settings->setValue("VPN/ServerPort", serverPortSpinBox->value());
+    settings->setValue("VPN/DNS", dnsLineEdit->text());
+    settings->setValue("VPN/DNSAuto", dnsAutoSwitch->isChecked());
+    settings->setValue("VPN/SecondaryDNS", secondaryDnsLineEdit->text());
     settings->setValue(
-        "ZJUConnect/LocalDNSServer",
+        "VPN/LocalDNSServer",
         localDnsServerLineEdit->text().trimmed()
     );
     settings->setValue(
-        "ZJUConnect/DNSServerBind",
+        "VPN/DNSServerBind",
         dnsServerBindLineEdit->text().trimmed()
     );
-    settings->setValue("ZJUConnect/DNSTTL", dnsTTLSpinBox->value());
-    settings->setValue("ZJUConnect/SOCKS5Port", socks5PortSpinBox->value());
-    settings->setValue("ZJUConnect/HTTPPort", httpPortSpinBox->value());
-    settings->setValue("ZJUConnect/ShadowsocksURL", shadowsocksUrlLineEdit->text());
-    settings->setValue("ZJUConnect/DialDirectProxy", dialDirectProxyLineEdit->text());
+    settings->setValue("VPN/DNSTTL", dnsTTLSpinBox->value());
+    settings->setValue("VPN/SOCKS5Port", socks5PortSpinBox->value());
+    settings->setValue("VPN/HTTPPort", httpPortSpinBox->value());
+    settings->setValue("VPN/ShadowsocksURL", shadowsocksUrlLineEdit->text());
+    settings->setValue("VPN/DialDirectProxy", dialDirectProxyLineEdit->text());
     settings->setValue(
-        "ZJUConnect/UpdateBestNodesInterval",
+        "VPN/UpdateBestNodesInterval",
         updateBestNodesIntervalSpinBox->value()
     );
 
-    settings->setValue("ZJUConnect/Protocol", selectedProtocol());
+    settings->setValue("VPN/Protocol", selectedProtocol());
     settings->setValue(
-        "ZJUConnect/EasyConnectAuthType",
+        "VPN/EasyConnectAuthType",
         certFileLineEdit->text().isEmpty() ? "password" : "certificate"
     );
-    settings->setValue("ZJUConnect/LoginDomain", loginDomainLineEdit->text());
-    settings->setValue("ZJUConnect/AuthType", selectedAuthType());
-    settings->setValue("ZJUConnect/LoginURL", loginUrlLineEdit->text());
-    settings->setValue("ZJUConnect/SsoAutoLogin", ssoAutoLoginSwitch->isChecked());
+    settings->setValue("VPN/LoginDomain", loginDomainLineEdit->text());
+    settings->setValue("VPN/AuthType", selectedAuthType());
+    settings->setValue("VPN/LoginURL", loginUrlLineEdit->text());
+    settings->setValue("VPN/SsoAutoLogin", ssoAutoLoginSwitch->isChecked());
     settings->setValue(
-        "ZJUConnect/SsoSilentAutoLogin",
+        "VPN/SsoSilentAutoLogin",
         ssoSilentAutoLoginSwitch->isChecked()
     );
-    settings->setValue("ZJUConnect/PhoneCountryCode", countryCodeLineEdit->text());
-    settings->setValue("ZJUConnect/PhoneNumber", phoneNumberLineEdit->text());
+    settings->setValue("VPN/PhoneCountryCode", countryCodeLineEdit->text());
+    settings->setValue("VPN/PhoneNumber", phoneNumberLineEdit->text());
 
-    settings->setValue("ZJUConnect/MultiLine", multiLineSwitch->isChecked());
-    settings->setValue("ZJUConnect/KeepAlive", keepAliveSwitch->isChecked());
-    settings->setValue("ZJUConnect/KeepAliveURL", keepAliveUrlLineEdit->text().trimmed());
-    settings->setValue("ZJUConnect/BindInterface", bindInterfaceLineEdit->text().trimmed());
-    settings->setValue("ZJUConnect/OutsideAccess", outsideAccessSwitch->isChecked());
+    settings->setValue("VPN/MultiLine", multiLineSwitch->isChecked());
+    settings->setValue("VPN/KeepAlive", keepAliveSwitch->isChecked());
+    settings->setValue("VPN/KeepAliveURL", keepAliveUrlLineEdit->text().trimmed());
+    settings->setValue("VPN/BindInterface", bindInterfaceLineEdit->text().trimmed());
+    settings->setValue("VPN/OutsideAccess", outsideAccessSwitch->isChecked());
 
-    settings->setValue("ZJUConnect/SkipDomainResource", skipDomainResourceSwitch->isChecked());
+    settings->setValue("VPN/SkipDomainResource", skipDomainResourceSwitch->isChecked());
     settings->setValue(
-        "ZJUConnect/DisableServerConfig",
+        "VPN/DisableServerConfig",
         disableServerConfigSwitch->isChecked()
     );
-    settings->setValue("ZJUConnect/ProxyAll", proxyAllSwitch->isChecked());
+    settings->setValue("VPN/ProxyAll", proxyAllSwitch->isChecked());
 
-    settings->setValue("ZJUConnect/DisableZJUDNS", disableDNSSwitch->isChecked());
-    settings->setValue("ZJUConnect/ZJUDefault", zjuDefaultSwitch->isChecked());
-    settings->setValue("ZJUConnect/Debug", detailedDebugSwitch->isChecked());
-    settings->setValue("ZJUConnect/DebugPCAP", debugPcapSwitch->isChecked());
-    settings->setValue("ZJUConnect/DebugTLSLog", debugTlsLogSwitch->isChecked());
+    settings->setValue("VPN/DisableRemoteDNS", disableDNSSwitch->isChecked());
+    settings->setValue("VPN/Debug", detailedDebugSwitch->isChecked());
+    settings->setValue("VPN/DebugPCAP", debugPcapSwitch->isChecked());
+    settings->setValue("VPN/DebugTLSLog", debugTlsLogSwitch->isChecked());
 
-    settings->setValue("ZJUConnect/TUNMode", tunSwitch->isChecked());
-    settings->setValue("ZJUConnect/AddRoute", routeSwitch->isChecked());
-    settings->setValue("ZJUConnect/DNSHijack", dnsHijackSwitch->isChecked());
-    settings->setValue("ZJUConnect/FakeIP", fakeIPSwitch->isChecked());
-    settings->setValue("ZJUConnect/TCPTunnelMode", tcpTunnelModeSwitch->isChecked());
+    settings->setValue("VPN/TUNMode", tunSwitch->isChecked());
+    settings->setValue("VPN/AddRoute", routeSwitch->isChecked());
+    settings->setValue("VPN/DNSHijack", dnsHijackSwitch->isChecked());
+    settings->setValue("VPN/FakeIP", fakeIPSwitch->isChecked());
+    settings->setValue("VPN/TCPTunnelMode", tcpTunnelModeSwitch->isChecked());
     settings->setValue(
-        "ZJUConnect/AutoDetectInterface",
+        "VPN/AutoDetectInterface",
         autoDetectInterfaceSwitch->isChecked()
     );
 
-    settings->setValue("ZJUConnect/TCPPortForwarding", tcpPortForwarding);
-    settings->setValue("ZJUConnect/UDPPortForwarding", udpPortForwarding);
-    settings->setValue("ZJUConnect/CustomDNS", customDNS);
-    settings->setValue("ZJUConnect/CustomProxyDomain", customProxyDomain);
-    settings->setValue("ZJUConnect/ExtraArguments", extraArguments);
+    settings->setValue("VPN/TCPPortForwarding", tcpPortForwarding);
+    settings->setValue("VPN/UDPPortForwarding", udpPortForwarding);
+    settings->setValue("VPN/CustomDNS", customDNS);
+    settings->setValue("VPN/CustomProxyDomain", customProxyDomain);
+    settings->setValue("VPN/ExtraArguments", extraArguments);
 
     settings->setValue(
         "Common/ConfigVersion",
@@ -1920,7 +1911,7 @@ bool SettingWindow::isAuthSettingChanged() const
     }
 
     const QString previousProtocol =
-        settings->value("ZJUConnect/Protocol").toString();
+        settings->value("VPN/Protocol").toString();
     const bool currentlyAtrust = selectedProtocol() == QLatin1String("atrust");
     if (!currentlyAtrust && previousProtocol != QLatin1String("atrust"))
     {
@@ -1932,11 +1923,11 @@ bool SettingWindow::isAuthSettingChanged() const
     }
 
     const QString currentAuthType = selectedAuthType();
-    return currentAuthType != settings->value("ZJUConnect/AuthType").toString()
-        || loginDomainLineEdit->text() != settings->value("ZJUConnect/LoginDomain").toString()
+    return currentAuthType != settings->value("VPN/AuthType").toString()
+        || loginDomainLineEdit->text() != settings->value("VPN/LoginDomain").toString()
         || ((currentAuthType == QLatin1String("cas")
              || currentAuthType == QLatin1String("httpsOauth2"))
-            && loginUrlLineEdit->text() != settings->value("ZJUConnect/LoginURL").toString())
-        || serverAddressLineEdit->text() != settings->value("ZJUConnect/ServerAddress").toString()
-        || serverPortSpinBox->value() != settings->value("ZJUConnect/ServerPort").toInt();
+            && loginUrlLineEdit->text() != settings->value("VPN/LoginURL").toString())
+        || serverAddressLineEdit->text() != settings->value("VPN/ServerAddress").toString()
+        || serverPortSpinBox->value() != settings->value("VPN/ServerPort").toInt();
 }

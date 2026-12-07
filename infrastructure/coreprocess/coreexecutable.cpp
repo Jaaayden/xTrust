@@ -15,6 +15,22 @@ QString CoreExecutable::path()
     return QFileInfo::exists(bundledPath) ? bundledPath : fileName;
 }
 
+QString CoreExecutable::parseVersionOutput(const QByteArray &stdOut, const QByteArray &stdErr)
+{
+    if (!stdErr.isEmpty())
+    {
+        throw std::runtime_error(stdErr.constData());
+    }
+
+    const QString output = QString::fromUtf8(stdOut);
+    const QString prefix("ZJU Connect v");
+    if (!output.startsWith(prefix))
+    {
+        throw std::runtime_error("无法解析核心版本号");
+    }
+    return output.mid(prefix.size()).trimmed();
+}
+
 QString CoreExecutable::version(QObject *parent)
 {
     QProcess process(parent);
@@ -30,17 +46,8 @@ QString CoreExecutable::version(QObject *parent)
         throw std::runtime_error("核心运行超时");
     }
 
-    const QByteArray errorOutput = process.readAllStandardError();
-    if (!errorOutput.isEmpty())
-    {
-        throw std::runtime_error(errorOutput);
-    }
-
-    const QString output = process.readAllStandardOutput();
-    const QString prefix("ZJU Connect v");
-    if (!output.startsWith(prefix))
-    {
-        throw std::runtime_error("无法解析核心版本号");
-    }
-    return output.mid(prefix.size()).trimmed();
+    return parseVersionOutput(
+        process.readAllStandardOutput(),
+        process.readAllStandardError()
+    );
 }

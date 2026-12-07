@@ -38,11 +38,6 @@
       </item>
       <item>
        <widget class="QTextEdit" name="forwardTextEdit">
-        <property name="font">
-         <font>
-          <family>Consolas</family>
-         </font>
-        </property>
         <property name="placeholderText">
          <string>TCP,127.0.0.1:9850,10.10.98.98:13389
 UDP,127.0.0.1:25565,10.248.98.98:25565</string>
@@ -73,11 +68,6 @@ UDP,127.0.0.1:25565,10.248.98.98:25565</string>
       </item>
       <item>
        <widget class="QTextEdit" name="hostsTextEdit">
-        <property name="font">
-         <font>
-          <family>Consolas</family>
-         </font>
-        </property>
         <property name="placeholderText">
          <string>8.8.8.8 dns.google
 127.0.0.1 www.mihoyo.com</string>
@@ -108,11 +98,6 @@ UDP,127.0.0.1:25565,10.248.98.98:25565</string>
       </item>
       <item>
        <widget class="QTextEdit" name="proxyTextEdit">
-        <property name="font">
-         <font>
-          <family>Consolas</family>
-         </font>
-        </property>
         <property name="placeholderText">
          <string>www.cnki.net</string>
         </property>
@@ -142,11 +127,6 @@ UDP,127.0.0.1:25565,10.248.98.98:25565</string>
       </item>
       <item>
        <widget class="QTextEdit" name="extraArgTextEdit">
-        <property name="font">
-         <font>
-          <family>Consolas</family>
-         </font>
-        </property>
         <property name="placeholderText">
          <string>--version</string>
         </property>

@@ -419,7 +419,7 @@ void AuthDialogCoordinator::showGraphCaptchaDialog(const AuthRequest &request)
 
     QSettings *profileSettings = settingsFor(profileId);
     const bool textInputMode = profileSettings == nullptr
-        || profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString() == "easyconnect";
+        || profileSettings->value("VPN/Protocol", "atrust").toString() == "easyconnect";
 
     graphCaptchaWindow = new GraphCaptchaWindow(parentWidget);
     graphCaptchaWindow->setAttribute(Qt::WA_DeleteOnClose);
@@ -615,8 +615,8 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
     }
 
     const QString serverHost =
-        profileSettings->value("ZJUConnect/ServerAddress", "trust.hitsz.edu.cn").toString();
-    const int serverPort = profileSettings->value("ZJUConnect/ServerPort", 443).toInt();
+        profileSettings->value("VPN/ServerAddress").toString();
+    const int serverPort = profileSettings->value("VPN/ServerPort", 443).toInt();
     QUrl serverUrl;
     serverUrl.setScheme("https");
     serverUrl.setHost(serverHost);
@@ -625,7 +625,7 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
         serverUrl.setPort(serverPort);
     }
 
-    QString ssoUrl = profileSettings->value("ZJUConnect/LoginURL").toString();
+    QString ssoUrl = profileSettings->value("VPN/LoginURL").toString();
     if (ssoUrl.isEmpty())
     {
         QUrl defaultSsoUrl = serverUrl;
@@ -633,7 +633,7 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
         QUrlQuery query;
         query.addQueryItem(
             "sfDomain",
-            profileSettings->value("ZJUConnect/LoginDomain").toString()
+            profileSettings->value("VPN/LoginDomain").toString()
         );
         defaultSsoUrl.setQuery(query);
         ssoUrl = defaultSsoUrl.toString();
@@ -649,9 +649,9 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
         profileSettings->value("Credential/Password").toString().toUtf8()
     ));
     const bool ssoAutoLogin =
-        profileSettings->value("ZJUConnect/SsoAutoLogin", false).toBool();
+        profileSettings->value("VPN/SsoAutoLogin", false).toBool();
     const bool ssoSilentAutoLogin =
-        profileSettings->value("ZJUConnect/SsoSilentAutoLogin", true).toBool();
+        profileSettings->value("VPN/SsoSilentAutoLogin", true).toBool();
 
     qInfo().noquote() << QStringLiteral("[%1] 单点登录：%2").arg(displayName, ssoUrl);
     ssoLoginWebView = new SsoLoginWebView(parentWidget, profileId);
@@ -684,7 +684,7 @@ void AuthDialogCoordinator::showSsoLoginDialog(const AuthRequest &request)
                     "Credential/Password",
                     QString(password.toUtf8().toBase64())
                 );
-                settings->setValue("ZJUConnect/SsoAutoLogin", true);
+                settings->setValue("VPN/SsoAutoLogin", true);
                 settings->sync();
             });
     connect(ssoLoginWebView, &SsoLoginWebView::loginCompleted, this,

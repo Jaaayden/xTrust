@@ -5,7 +5,7 @@ ConnectionState ConnectionSessionState::state() const
     return currentState;
 }
 
-ZJU_ERROR ConnectionSessionState::error() const
+CoreError ConnectionSessionState::error() const
 {
     return currentError;
 }
@@ -37,7 +37,7 @@ bool ConnectionSessionState::requestStart(const ReconnectPolicy &policy)
 
     reconnectPolicy = policy;
     desiredConnected = true;
-    currentError = ZJU_ERROR::NONE;
+    currentError = CoreError::NONE;
     currentState = ConnectionState::Starting;
     return true;
 }
@@ -50,9 +50,9 @@ void ConnectionSessionState::connectionEstablished()
     }
 }
 
-void ConnectionSessionState::recordError(ZJU_ERROR error)
+void ConnectionSessionState::recordError(CoreError error)
 {
-    if (currentError == ZJU_ERROR::NONE)
+    if (currentError == CoreError::NONE)
     {
         currentError = error;
     }
@@ -92,7 +92,7 @@ ProcessFinishAction ConnectionSessionState::processFinished()
     }
     else
     {
-        currentState = currentError == ZJU_ERROR::NONE
+        currentState = currentError == CoreError::NONE
             ? ConnectionState::Disconnected
             : ConnectionState::Failed;
     }
@@ -103,12 +103,12 @@ void ConnectionSessionState::beginReconnect()
 {
     if (currentState == ConnectionState::Reconnecting && desiredConnected)
     {
-        currentError = ZJU_ERROR::NONE;
+        currentError = CoreError::NONE;
         currentState = ConnectionState::Starting;
     }
 }
 
-bool ConnectionSessionState::isReconnectable(ZJU_ERROR error)
+bool ConnectionSessionState::isReconnectable(CoreError error)
 {
-    return error == ZJU_ERROR::AUTH_EXPIRED || error == ZJU_ERROR::OTHER;
+    return error == CoreError::AUTH_EXPIRED || error == CoreError::OTHER;
 }

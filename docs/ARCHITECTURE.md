@@ -25,7 +25,7 @@ infrastructure -------+
 `application` 不引用 `presentation` 或具体的 `infrastructure` 类型。具体实现统一由
 `MainWindowCoordinator` 创建并注入：
 
-- `CoreProcess` → `ZjuConnectProcess`
+- `CoreProcess` → `CoreProcessRunner`
 - `SystemProxyBackend` → `PlatformSystemProxyBackend`
 - `ProfileBackend` → `ProfileManager`
 

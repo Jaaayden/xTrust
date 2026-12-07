@@ -70,7 +70,7 @@ set(SOURCE_FILES
     infrastructure/update/updatechecker.cpp
     infrastructure/platform/platformsystemproxybackend.cpp
     infrastructure/platform/systemproxyfunctions.cpp
-    infrastructure/coreprocess/zjuconnectprocess.cpp
+    infrastructure/coreprocess/coreprocessrunner.cpp
     infrastructure/network/socks5healthproxy.cpp
     presentation/presentationhelpers.cpp
     presentation/platform/windowshortcutfilter.cpp
@@ -407,6 +407,7 @@ if(BUILD_TESTING)
         infrastructure/storage/applicationpaths.cpp
         infrastructure/coreprocess/consoleoutputdecoder.cpp
         infrastructure/coreprocess/coreexecutable.cpp
+        application/settingsmigrator.cpp
         resource.qrc
     )
     if(APPLE)

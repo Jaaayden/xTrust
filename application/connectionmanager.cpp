@@ -304,7 +304,7 @@ void ConnectionManager::connectSessionSignals(ManagedSession &entry)
                 emit reconnectScheduled(profileId, delayMs);
             });
     connect(session, &ConnectionSession::finished, this,
-            [this, profileId](ZJU_ERROR error)
+            [this, profileId](CoreError error)
             {
                 emit finished(profileId, error);
             });

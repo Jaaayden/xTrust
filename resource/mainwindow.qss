@@ -124,7 +124,7 @@ QMenu::separator {
     border-width: 1px;
     border-style: solid;
     border-radius: 9px;
-    font-family: "Menlo", "Monaco", "Consolas", monospace;
+    font-family: "__MONO_FONT__";
     font-size: 11px;
     font-weight: 500;
     padding: 2px 8px;
@@ -239,7 +239,7 @@ QPushButton#inspectorHttpChip {
     border-width: 1px;
     border-style: solid;
     border-radius: 13px;
-    font-family: "Menlo", "Monaco", "Consolas", monospace;
+    font-family: "__MONO_FONT__";
     font-size: 11px;
     font-weight: 500;
     padding: 0 11px;
@@ -325,7 +325,7 @@ QToolButton#profileCardMoreButton::menu-indicator {
     border-width: 1px;
     border-style: solid;
     border-radius: 8px;
-    font-family: "Menlo", "Monaco", "Consolas", monospace;
+    font-family: "__MONO_FONT__";
     font-size: 12px;
     padding: 10px 12px;
 }

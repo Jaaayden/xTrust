@@ -1,4 +1,4 @@
-#include "zjuconnectprocess.h"
+#include "coreprocessrunner.h"
 #include "infrastructure/coreprocess/corecommandbuilder.h"
 #include "infrastructure/coreprocess/consoleoutputdecoder.h"
 #include "infrastructure/coreprocess/coreoutputparser.h"
@@ -35,47 +35,47 @@ quint16 allocateEphemeralLoopbackPort(quint16 excludedPort)
 }
 } // namespace
 
-ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
+CoreProcessRunner::CoreProcessRunner(QObject *parent)
     : CoreProcess(parent),
       socks5HealthProxy(new Socks5HealthProxy(this))
 {
-    zjuConnectProcess = new QProcess(this);
+    coreProcess = new QProcess(this);
 
-    connect(zjuConnectProcess, &QProcess::readyReadStandardOutput, this, [this]()
+    connect(coreProcess, &QProcess::readyReadStandardOutput, this, [this]()
     {
-        processOutput(standardOutputBuffer, zjuConnectProcess->readAllStandardOutput());
+        processOutput(standardOutputBuffer, coreProcess->readAllStandardOutput());
     });
 
-    connect(zjuConnectProcess, &QProcess::readyReadStandardError, this, [this]()
+    connect(coreProcess, &QProcess::readyReadStandardError, this, [this]()
     {
-        processOutput(standardErrorBuffer, zjuConnectProcess->readAllStandardError());
+        processOutput(standardErrorBuffer, coreProcess->readAllStandardError());
     });
 
-    connect(zjuConnectProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err)
+    connect(coreProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err)
     {
         Q_UNUSED(err);
         if (stopRequested)
         {
             return;
         }
-        QString errorString = zjuConnectProcess->errorString();
+        QString errorString = coreProcess->errorString();
         qWarning().noquote() << "退出原因：" + errorString;
 
         if (errorString.contains("No such file or directory") || errorString.contains("not found") || errorString.contains("找不到"))
         {
-            qWarning().noquote() << "核心路径：" + zjuConnectProcess->program();
-            emit error(ZJU_ERROR::PROGRAM_NOT_FOUND);
+            qWarning().noquote() << "核心路径：" + coreProcess->program();
+            emit error(CoreError::PROGRAM_NOT_FOUND);
         }
     });
 
-    connect(zjuConnectProcess, &QProcess::finished, this, [this]()
+    connect(coreProcess, &QProcess::finished, this, [this]()
     {
         if (socks5HealthProxy != nullptr)
         {
             socks5HealthProxy->stop();
         }
-        processOutput(standardOutputBuffer, zjuConnectProcess->readAllStandardOutput(), true);
-        processOutput(standardErrorBuffer, zjuConnectProcess->readAllStandardError(), true);
+        processOutput(standardOutputBuffer, coreProcess->readAllStandardOutput(), true);
+        processOutput(standardErrorBuffer, coreProcess->readAllStandardError(), true);
         stopRequested = false;
         authExpiredReported = false;
         qInfo().noquote() << "退出原因：进程已结束";
@@ -83,7 +83,7 @@ ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
     });
 }
 
-void ZjuConnectProcess::processOutput(CoreOutputBuffer &buffer, const QByteArray &data, bool flushPending)
+void CoreProcessRunner::processOutput(CoreOutputBuffer &buffer, const QByteArray &data, bool flushPending)
 {
     QList<QByteArray> lines = buffer.append(data);
 
@@ -98,7 +98,7 @@ void ZjuConnectProcess::processOutput(CoreOutputBuffer &buffer, const QByteArray
     processOutputLines(lines);
 }
 
-void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
+void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
 {
     if (lines.isEmpty())
     {
@@ -151,28 +151,28 @@ void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
             emit connectionEstablished();
             break;
         case CoreOutputEvent::CaptchaFailed:
-            emit error(ZJU_ERROR::CAPTCHA_FAILED);
+            emit error(CoreError::CAPTCHA_FAILED);
             break;
         case CoreOutputEvent::AccessDenied:
-            emit error(ZJU_ERROR::ACCESS_DENIED);
+            emit error(CoreError::ACCESS_DENIED);
             break;
         case CoreOutputEvent::ListenFailed:
-            emit error(ZJU_ERROR::LISTEN_FAILED);
+            emit error(CoreError::LISTEN_FAILED);
             break;
         case CoreOutputEvent::InvalidCredentials:
-            emit error(ZJU_ERROR::INVALID_DETAIL);
+            emit error(CoreError::INVALID_DETAIL);
             break;
         case CoreOutputEvent::BruteForceBlocked:
-            emit error(ZJU_ERROR::BRUTE_FORCE);
+            emit error(CoreError::BRUTE_FORCE);
             break;
         case CoreOutputEvent::LoginFailed:
-            emit error(ZJU_ERROR::OTHER_LOGIN_FAILED);
+            emit error(CoreError::OTHER_LOGIN_FAILED);
             break;
         case CoreOutputEvent::InteractiveError:
-            emit error(ZJU_ERROR::INTERACTIVE_ERROR);
+            emit error(CoreError::INTERACTIVE_ERROR);
             break;
         case CoreOutputEvent::AuthNotAvailable:
-            emit error(ZJU_ERROR::AUTH_NOT_AVAILABLE);
+            emit error(CoreError::AUTH_NOT_AVAILABLE);
             break;
         case CoreOutputEvent::AuthExpired:
             if (socks5HealthProxy != nullptr)
@@ -184,14 +184,14 @@ void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
                 authExpiredReported = true;
                 qWarning().noquote()
                     << QStringLiteral("检测到会话认证已过期（invalid SID），正在终止核心进程以更新连接状态");
-                emit error(ZJU_ERROR::AUTH_EXPIRED);
+                emit error(CoreError::AUTH_EXPIRED);
             }
             break;
         case CoreOutputEvent::ClientFailed:
-            emit error(ZJU_ERROR::CLIENT_FAILED);
+            emit error(CoreError::CLIENT_FAILED);
             break;
         case CoreOutputEvent::CorePanic:
-            emit error(ZJU_ERROR::OTHER);
+            emit error(CoreError::OTHER);
             break;
         case CoreOutputEvent::None:
             break;
@@ -199,7 +199,7 @@ void ZjuConnectProcess::processOutputLines(const QList<QByteArray> &lines)
     }
 }
 
-QString ZjuConnectProcess::copyCoreForAppImage(const QString &programPath)
+QString CoreProcessRunner::copyCoreForAppImage(const QString &programPath)
 {
 #if defined(Q_OS_UNIX)
     static QString cachedSourcePath;
@@ -243,7 +243,7 @@ QString ZjuConnectProcess::copyCoreForAppImage(const QString &programPath)
 #endif
 }
 
-void ZjuConnectProcess::start(const ConnectionProfile &profile)
+void CoreProcessRunner::start(const ConnectionProfile &profile)
 {
     stopRequested = false;
     authExpiredReported = false;
@@ -270,7 +270,7 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
                 qWarning().noquote()
                     << QStringLiteral("SOCKS5 健康检查代理监听失败（%1）：%2")
                            .arg(configuredSocksBind, socks5HealthProxy->errorString());
-                emit error(ZJU_ERROR::LISTEN_FAILED);
+                emit error(CoreError::LISTEN_FAILED);
                 emit finished();
                 return;
             }
@@ -352,10 +352,10 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     }
 #endif
 
-    zjuConnectProcess->setProcessEnvironment(processEnvironment);
-    zjuConnectProcess->start(programToStart, finalArgs);
-    zjuConnectProcess->waitForStarted(5000);
-    if (zjuConnectProcess->state() == QProcess::NotRunning)
+    coreProcess->setProcessEnvironment(processEnvironment);
+    coreProcess->start(programToStart, finalArgs);
+    coreProcess->waitForStarted(5000);
+    if (coreProcess->state() == QProcess::NotRunning)
     {
         if (socks5HealthProxy != nullptr)
         {
@@ -369,14 +369,14 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     }
 }
 
-void ZjuConnectProcess::stop()
+void CoreProcessRunner::stop()
 {
     if (socks5HealthProxy != nullptr)
     {
         socks5HealthProxy->setHealthy(false);
     }
 
-    if (zjuConnectProcess->state() == QProcess::NotRunning)
+    if (coreProcess->state() == QProcess::NotRunning)
     {
         if (socks5HealthProxy != nullptr)
         {
@@ -388,48 +388,48 @@ void ZjuConnectProcess::stop()
     if (!stopRequested)
     {
         stopRequested = true;
-        zjuConnectProcess->terminate();
+        coreProcess->terminate();
         const quint64 generationAtStop = processGeneration;
         QTimer::singleShot(3000, this, [this, generationAtStop]()
         {
             if (processGeneration == generationAtStop
-                && zjuConnectProcess != nullptr
-                && zjuConnectProcess->state() != QProcess::NotRunning)
+                && coreProcess != nullptr
+                && coreProcess->state() != QProcess::NotRunning)
             {
                 qWarning().noquote() << QStringLiteral("核心进程未能及时退出，强制终止");
-                zjuConnectProcess->kill();
+                coreProcess->kill();
             }
         });
     }
     else
     {
-        zjuConnectProcess->kill();
+        coreProcess->kill();
     }
 }
 
-void ZjuConnectProcess::writeInput(const QByteArray &data)
+void CoreProcessRunner::writeInput(const QByteArray &data)
 {
-    zjuConnectProcess->write(data);
+    coreProcess->write(data);
 }
 
-ZjuConnectProcess::~ZjuConnectProcess()
+CoreProcessRunner::~CoreProcessRunner()
 {
     if (socks5HealthProxy != nullptr)
     {
         socks5HealthProxy->stop();
     }
 
-    disconnect(zjuConnectProcess, nullptr, this, nullptr);
+    disconnect(coreProcess, nullptr, this, nullptr);
 
-    if (zjuConnectProcess->state() == QProcess::NotRunning)
+    if (coreProcess->state() == QProcess::NotRunning)
     {
         return;
     }
 
-    zjuConnectProcess->terminate();
-    if (!zjuConnectProcess->waitForFinished(3000))
+    coreProcess->terminate();
+    if (!coreProcess->waitForFinished(3000))
     {
-        zjuConnectProcess->kill();
-        zjuConnectProcess->waitForFinished();
+        coreProcess->kill();
+        coreProcess->waitForFinished();
     }
 }

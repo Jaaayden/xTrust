@@ -145,7 +145,6 @@ private:
     ToggleSwitch *skipDomainResourceSwitch = nullptr;
     ToggleSwitch *disableServerConfigSwitch = nullptr;
     ToggleSwitch *disableDNSSwitch = nullptr;
-    ToggleSwitch *zjuDefaultSwitch = nullptr;
     QPushButton *portForwardingPushButton = nullptr;
 
     // Debug tab

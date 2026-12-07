@@ -199,7 +199,8 @@ bool managesCurrentProfileAsOneUnit()
     fake->allowProfileRemoval = false;
     if (service.removeCurrent()
         || service.currentProfileId() != "renamed"
-        || service.settings() != renamedSettings
+        || service.settings() == nullptr
+        || service.settings()->fileName() != fake->profilePath("renamed")
         || !QFileInfo::exists(fake->profilePath("renamed"))
         || fake->activeId != "renamed")
     {
@@ -307,8 +308,8 @@ bool createsMultiProfilesWithIncrementedPorts()
     QSettings *vpn1Settings = service.settingsFor("vpn1");
     if (vpn1 != "vpn1"
         || vpn1Settings == nullptr
-        || vpn1Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11080
-        || vpn1Settings->value("ZJUConnect/HTTPPort").toInt() != 11081)
+        || vpn1Settings->value("VPN/SOCKS5Port").toInt() != 11080
+        || vpn1Settings->value("VPN/HTTPPort").toInt() != 11081)
     {
         qCritical() << "first profile from empty state did not get default ports 11080/11081";
         return false;
@@ -326,8 +327,8 @@ bool createsMultiProfilesWithIncrementedPorts()
 
     QSettings *vpn2Settings = service.settingsFor("vpn2");
     if (vpn2Settings == nullptr
-        || vpn2Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11082
-        || vpn2Settings->value("ZJUConnect/HTTPPort").toInt() != 11083
+        || vpn2Settings->value("VPN/SOCKS5Port").toInt() != 11082
+        || vpn2Settings->value("VPN/HTTPPort").toInt() != 11083
         || vpn2Settings->value("Common/ConnectAfterStart").toBool()
         || vpn2Settings->value("Common/AutoSetProxy").toBool())
     {
@@ -339,8 +340,8 @@ bool createsMultiProfilesWithIncrementedPorts()
     QSettings *vpn3Settings = service.settingsFor("vpn3");
     if (vpn3 != "vpn3"
         || vpn3Settings == nullptr
-        || vpn3Settings->value("ZJUConnect/SOCKS5Port").toInt() != 11084
-        || vpn3Settings->value("ZJUConnect/HTTPPort").toInt() != 11085)
+        || vpn3Settings->value("VPN/SOCKS5Port").toInt() != 11084
+        || vpn3Settings->value("VPN/HTTPPort").toInt() != 11085)
     {
         qCritical() << "vpn3 did not skip vpn2 ports";
         return false;

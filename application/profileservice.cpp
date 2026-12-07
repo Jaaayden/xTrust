@@ -199,13 +199,13 @@ QString ProfileService::createProfileFrom(
         {
             continue;
         }
-        const int socks = profileSettings->value("ZJUConnect/SOCKS5Port").toInt();
-        const int http = profileSettings->value("ZJUConnect/HTTPPort").toInt();
+        const int socks = profileSettings->value("VPN/SOCKS5Port").toInt();
+        const int http = profileSettings->value("VPN/HTTPPort").toInt();
         const int dnsPort = extractBindPort(
-            profileSettings->value("ZJUConnect/DNSServerBind").toString()
+            profileSettings->value("VPN/DNSServerBind").toString()
         );
         const int ssPort = extractShadowsocksPort(
-            profileSettings->value("ZJUConnect/ShadowsocksURL").toString()
+            profileSettings->value("VPN/ShadowsocksURL").toString()
         );
         if (socks > 0)
         {
@@ -230,10 +230,10 @@ QString ProfileService::createProfileFrom(
         : allocateNextProxyPorts(
             ProxyPortPair{
                 sourceSettings != nullptr
-                    ? sourceSettings->value("ZJUConnect/SOCKS5Port", 11080).toInt()
+                    ? sourceSettings->value("VPN/SOCKS5Port", 11080).toInt()
                     : 11080,
                 sourceSettings != nullptr
-                    ? sourceSettings->value("ZJUConnect/HTTPPort", 11081).toInt()
+                    ? sourceSettings->value("VPN/HTTPPort", 11081).toInt()
                     : 11081
             },
             usedPorts
@@ -246,8 +246,8 @@ QString ProfileService::createProfileFrom(
         {
             DefaultSettings::reset(*createdSettings);
         }
-        createdSettings->setValue("ZJUConnect/SOCKS5Port", nextPorts.socksPort);
-        createdSettings->setValue("ZJUConnect/HTTPPort", nextPorts.httpPort);
+        createdSettings->setValue("VPN/SOCKS5Port", nextPorts.socksPort);
+        createdSettings->setValue("VPN/HTTPPort", nextPorts.httpPort);
         createdSettings->setValue("Common/ConnectAfterStart", false);
         createdSettings->setValue("Common/AutoSetProxy", false);
         createdSettings->sync();

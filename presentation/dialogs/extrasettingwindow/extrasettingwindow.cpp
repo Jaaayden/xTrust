@@ -1,11 +1,19 @@
 #include "extrasettingwindow.h"
 #include "ui_extrasettingwindow.h"
 
+#include <QFontDatabase>
+
 ExtraSettingWindow::ExtraSettingWindow(QDialog *parent) :
     QDialog(parent),
     ui(new Ui::ExtraSettingWindow)
 {
     ui->setupUi(this);
+
+    const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    ui->forwardTextEdit->setFont(fixedFont);
+    ui->hostsTextEdit->setFont(fixedFont);
+    ui->proxyTextEdit->setFont(fixedFont);
+    ui->extraArgTextEdit->setFont(fixedFont);
 
     setWindowModality(Qt::ApplicationModal);
     setAttribute(Qt::WA_DeleteOnClose);

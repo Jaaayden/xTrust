@@ -41,7 +41,7 @@ proxies:
 
 ```yaml
 proxy-groups:
-  - name: "🏫 校园网"
+  - name: "🏢 内网 VPN"
     type: select
     proxies:
       - DIRECT
@@ -52,14 +52,14 @@ proxy-groups:
 
 ```yaml
 rules:
-  - DOMAIN,ids.hit.edu.cn,DIRECT      # 鉴权服务器
-  - DOMAIN,trust.hitsz.edu.cn,DIRECT  # aTrust 服务器
-  - DOMAIN-SUFFIX,hitsz.edu.cn,🏫 校园网
-  - IP-CIDR,10.0.0.0/8,🏫 校园网,no-resolve
-  # 可在此添加其它你需要代理的 ip 段，如课程中心
+  - DOMAIN,sso.example.com,DIRECT     # 鉴权服务器
+  - DOMAIN,vpn.example.com,DIRECT     # aTrust 服务器
+  - DOMAIN-SUFFIX,example.com,🏢 内网 VPN
+  - IP-CIDR,10.0.0.0/8,🏢 内网 VPN,no-resolve
+  # 可在此添加其它你需要代理的 ip 段，如内网服务
 ```
 
-这样即可通过简单的切换实现在校外使用本项目时选择 xTrust 代理，在校内使用 DIRECT 直连。
+这样即可通过简单的切换实现在外部网络使用本项目时选择 xTrust 代理，在内网环境使用 DIRECT 直连。
 
 <div align="center">
 <img src="proxy_group.png" width="600px">
@@ -71,7 +71,7 @@ rules:
 
 在本方式中，Clash 提供 TUN 虚拟网卡服务，捕获全部流量并将预筛选符合条件的流量发送给 xTrust 代理。
 
-xTrust 收到的流量会经过内部分流，将软件需要代理流量（默认为校园网流量）送入 VPN 通道，其余流量直接放行。
+xTrust 收到的流量会经过内部分流，将软件需要代理的流量（默认为服务端下发的内网资源流量）送入 VPN 通道，其余流量直接放行。
 
 **这里需要特别注意**，在 Clash TUN 网卡的作用下，xTrust 送出的流量会再次回到 Clash，因此本方式中**务必设置规则以排除这部分流量**，防止其再次被代理送回 xTrust 引起回环。
 
@@ -96,7 +96,7 @@ proxies:
 
 ```yaml
 proxy-groups:
-  - name: "🏫 校园网"
+  - name: "🏢 内网 VPN"
     type: select
     proxies:
       - DIRECT
@@ -107,19 +107,19 @@ proxy-groups:
 
 ```yaml
 rules:
-  - DOMAIN,ids.hit.edu.cn,DIRECT      # 鉴权服务器
-  - DOMAIN,trust.hitsz.edu.cn,DIRECT  # aTrust 服务器
+  - DOMAIN,sso.example.com,DIRECT     # 鉴权服务器
+  - DOMAIN,vpn.example.com,DIRECT     # aTrust 服务器
   - PROCESS-NAME,zju-connect.exe,DIRECT
   - PROCESS-NAME,xTrust.exe,DIRECT
-  - DOMAIN-SUFFIX,hitsz.edu.cn,🏫 校园网
-  - IP-CIDR,10.0.0.0/8,🏫 校园网,no-resolve
-  # 可在此添加其它你需要代理的 ip 段，如课程中心
+  - DOMAIN-SUFFIX,example.com,🏢 内网 VPN
+  - IP-CIDR,10.0.0.0/8,🏢 内网 VPN,no-resolve
+  # 可在此添加其它你需要代理的 ip 段，如内网服务
 ```
 
 其中：
 
 - `PROCESS-NAME`精确匹配`xTrust.exe`和`zju-connect.exe`联网核心进程；
-- 上述两类规则在可以正确匹配的情况下选其一或保留两者均可，推荐使用`PROCESS-NAME`。并且**必须**至少放在`DOMAIN-SUFFIX,hitsz.edu.cn,🏫 校园网`之前，以达到放行流量，防止回环的目的。
+- 上述两类规则在可以正确匹配的情况下选其一或保留两者均可，推荐使用`PROCESS-NAME`。并且**必须**至少放在`DOMAIN-SUFFIX,example.com,🏢 内网 VPN`之前，以达到放行流量，防止回环的目的。
 - 在较新版本的 xTrust 中，可以通过设置“自动检测网口“来避免回环，此时可以不使用`PROCESS-NAME`规则。
 
 
@@ -130,7 +130,7 @@ dns:
   # 仅在使用 fake-ip 时需要配置
   enhanced-mode: fake-ip
   fake-ip-filter:
-    - +.hitsz.edu.cn
+    - +.example.com
 ```
 
 如果使用 Clash 的“全局扩展脚本”功能动态修改配置，以下是最小示例，可自行对比修改：
@@ -141,7 +141,7 @@ dns:
 // DNS 配置
 const dnsConfig = {
 	"enhanced-mode": "fake-ip",
-	"fake-ip-filter": ["+.hitsz.edu.cn"],
+	"fake-ip-filter": ["+.example.com"],
 };
 
 function main(config, profileName) {
@@ -149,7 +149,7 @@ function main(config, profileName) {
 	// 如果希望增量修改，请自行重写
 	config["dns"] = dnsConfig;
 
-	// 校园网
+	// 内网 VPN
 	config.proxies = config.proxies || [];
 	config["proxy-groups"] = config["proxy-groups"] || [];
 	config.rules = config.rules || [];
@@ -163,17 +163,17 @@ function main(config, profileName) {
 	});
 
 	config["proxy-groups"].push({
-		name: "校园网",
+		name: "内网 VPN",
 		type: "select",
 		proxies: ["DIRECT", "xTrust"],
 	});
 
 	config.rules.unshift(
-		"DOMAIN,trust.hitsz.edu.cn,DIRECT",
+		"DOMAIN,vpn.example.com,DIRECT",
 		"PROCESS-NAME,zju-connect.exe,DIRECT",
 		"PROCESS-NAME,xTrust.exe,DIRECT",
-		"DOMAIN-SUFFIX,hitsz.edu.cn, 校园网",
-		"IP-CIDR,10.0.0.0/8, 校园网,no-resolve",
+		"DOMAIN-SUFFIX,example.com, 内网 VPN",
+		"IP-CIDR,10.0.0.0/8, 内网 VPN,no-resolve",
 	);
 
 	// 返回修改好的配置

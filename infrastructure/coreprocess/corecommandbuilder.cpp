@@ -152,10 +152,7 @@ CoreCommand CoreCommandBuilder::build(const ConnectionProfile &profile, const Co
         {
             arguments << "-disable-multi-line";
         }
-        if (profile.behavior.disableZjuConfig)
-        {
-            arguments << "-disable-zju-config";
-        }
+        arguments << "-disable-zju-config";
         if (profile.behavior.skipDomainResource)
         {
             arguments << "-skip-domain-resource";
@@ -191,7 +188,7 @@ CoreCommand CoreCommandBuilder::build(const ConnectionProfile &profile, const Co
     {
         arguments << "-auto-detect-interface";
     }
-    if (profile.dns.disableZjuDns)
+    if (profile.dns.disableRemoteDns)
     {
         arguments << "-disable-remote-dns";
     }

@@ -1,7 +1,10 @@
 #include <QCoreApplication>
 #include <QDebug>
 
+#include "infrastructure/coreprocess/coreexecutable.h"
 #include "infrastructure/update/updatechecker.h"
+
+#include <stdexcept>
 
 namespace
 {
@@ -129,6 +132,34 @@ bool parsesFullReleaseInfo()
     }
     return passed;
 }
+bool parsesCoreVersionOutput()
+{
+    if (CoreExecutable::parseVersionOutput("ZJU Connect v1.3.1\n", {}) != QStringLiteral("1.3.1"))
+    {
+        qCritical() << "parsesCoreVersionOutput failed for valid output";
+        return false;
+    }
+
+    auto throwsError = [](const QByteArray &stdOut, const QByteArray &stdErr)
+    {
+        try
+        {
+            CoreExecutable::parseVersionOutput(stdOut, stdErr);
+            return false;
+        }
+        catch (const std::runtime_error &)
+        {
+            return true;
+        }
+    };
+
+    if (!throwsError({}, "boom") || !throwsError("unexpected output", {}))
+    {
+        qCritical() << "parsesCoreVersionOutput failed to throw on invalid input";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -137,5 +168,6 @@ int main(int argc, char *argv[])
     return normalizesTags()
         && validatesReleaseResponses()
         && comparesVersions()
-        && parsesFullReleaseInfo() ? 0 : 1;
+        && parsesFullReleaseInfo()
+        && parsesCoreVersionOutput() ? 0 : 1;
 }

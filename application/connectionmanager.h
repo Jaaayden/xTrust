@@ -68,7 +68,7 @@ signals:
     void askSudoPass(const QString &profileId);
     void savedSudoPasswordRejected(const QString &profileId);
     void reconnectScheduled(const QString &profileId, int delayMs);
-    void finished(const QString &profileId, ZJU_ERROR error);
+    void finished(const QString &profileId, CoreError error);
 
 private:
     struct ManagedSession

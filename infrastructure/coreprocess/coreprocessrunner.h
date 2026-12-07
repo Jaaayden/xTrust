@@ -1,5 +1,5 @@
-#ifndef ZJUCONNECTPROCESS_H
-#define ZJUCONNECTPROCESS_H
+#ifndef COREPROCESSRUNNER_H
+#define COREPROCESSRUNNER_H
 
 #include <QtCore>
 #include <memory>
@@ -9,14 +9,14 @@
 
 class Socks5HealthProxy;
 
-class ZjuConnectProcess : public CoreProcess
+class CoreProcessRunner : public CoreProcess
 {
 Q_OBJECT
 
 public:
-    explicit ZjuConnectProcess(QObject *parent = nullptr);
+    explicit CoreProcessRunner(QObject *parent = nullptr);
 
-    ~ZjuConnectProcess() override;
+    ~CoreProcessRunner() override;
 
     void start(const ConnectionProfile &profile) override;
 
@@ -31,7 +31,7 @@ private:
 
     void processOutputLines(const QList<QByteArray> &lines);
 
-    QProcess *zjuConnectProcess;
+    QProcess *coreProcess;
 
     std::unique_ptr<QTemporaryDir> tempDir;
     Socks5HealthProxy *socks5HealthProxy = nullptr;
@@ -44,4 +44,4 @@ private:
 
 };
 
-#endif // ZJUCONNECTPROCESS_H
+#endif // COREPROCESSRUNNER_H

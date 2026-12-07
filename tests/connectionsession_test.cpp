@@ -53,7 +53,7 @@ bool delegatesProcessLifecycleThroughPort()
     QObject::connect(
         &session,
         &ConnectionSession::finished,
-        [&](ZJU_ERROR) { ++finishedCalls; }
+        [&](CoreError) { ++finishedCalls; }
     );
 
     if (!session.start(profile, {})
@@ -102,7 +102,7 @@ bool distinguishesInterruptedConnectionFromStartupFailure()
 
     session.start(profile, {});
     coreProcess->establishConnection();
-    emit coreProcess->error(ZJU_ERROR::OTHER);
+    emit coreProcess->error(CoreError::OTHER);
     coreProcess->complete();
 
     if (session.state() != ConnectionState::Interrupted)
@@ -167,8 +167,8 @@ bool authExpiredWhileRunningStopsCoreAndMarksInterrupted()
 
     session.start(profile, {});
     coreProcess->establishConnection();
-    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
-    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
+    emit coreProcess->error(CoreError::AUTH_EXPIRED);
+    emit coreProcess->error(CoreError::AUTH_EXPIRED);
     if (coreProcess->stopCalls != 1)
     {
         qCritical() << "expected AUTH_EXPIRED while running to stop core process once, got:"
@@ -200,7 +200,7 @@ bool authExpiredWithAutoReconnectSchedulesReconnect()
 
     session.start(profile, {true, 5000});
     coreProcess->establishConnection();
-    emit coreProcess->error(ZJU_ERROR::AUTH_EXPIRED);
+    emit coreProcess->error(CoreError::AUTH_EXPIRED);
     if (coreProcess->stopCalls != 1)
     {
         qCritical() << "expected AUTH_EXPIRED with reconnect to stop core process";

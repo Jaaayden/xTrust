@@ -85,7 +85,7 @@ ConfigurationGuideDialog::ConfigurationGuideDialog(
     );
 
     const QString protocol = sourceSettings->value(
-        "ZJUConnect/Protocol",
+        "VPN/Protocol",
         "atrust"
     ).toString();
     if (protocol == "easyconnect")
@@ -98,13 +98,13 @@ ConfigurationGuideDialog::ConfigurationGuideDialog(
     }
 
     selectAuthenticationMethod(
-        sourceSettings->value("ZJUConnect/AuthType", "psw").toString(),
-        sourceSettings->value("ZJUConnect/LoginDomain").toString(),
-        sourceSettings->value("ZJUConnect/LoginURL").toString()
+        sourceSettings->value("VPN/AuthType", "psw").toString(),
+        sourceSettings->value("VPN/LoginDomain").toString(),
+        sourceSettings->value("VPN/LoginURL").toString()
     );
 
     const QString easyconnectAuthType = sourceSettings->value(
-        "ZJUConnect/EasyConnectAuthType",
+        "VPN/EasyConnectAuthType",
         sourceSettings->value("Credential/CertFile").toString().isEmpty()
             ? "password"
             : "certificate"
@@ -127,10 +127,10 @@ ConfigurationGuideDialog::ConfigurationGuideDialog(
     );
     certificateTotpSecretLineEdit->setText(totpSecretLineEdit->text());
     countryCodeLineEdit->setText(
-        sourceSettings->value("ZJUConnect/PhoneCountryCode", "86").toString()
+        sourceSettings->value("VPN/PhoneCountryCode", "86").toString()
     );
     phoneNumberLineEdit->setText(
-        sourceSettings->value("ZJUConnect/PhoneNumber").toString()
+        sourceSettings->value("VPN/PhoneNumber").toString()
     );
     certificateFileLineEdit->setText(
         sourceSettings->value("Credential/CertFile").toString()
@@ -146,10 +146,10 @@ ConfigurationGuideDialog::ConfigurationGuideDialog(
 void ConfigurationGuideDialog::applyTo(QSettings &settings) const
 {
     settings.setValue(
-        "ZJUConnect/ServerAddress",
+        "VPN/ServerAddress",
         serverAddressLineEdit->text().trimmed()
     );
-    settings.setValue("ZJUConnect/ServerPort", serverPortSpinBox->value());
+    settings.setValue("VPN/ServerPort", serverPortSpinBox->value());
     settings.setValue(
         "Credential/Username",
         usernameLineEdit->text().trimmed()
@@ -171,26 +171,26 @@ void ConfigurationGuideDialog::applyTo(QSettings &settings) const
         QString(certificatePasswordLineEdit->text().toUtf8().toBase64())
     );
     settings.setValue(
-        "ZJUConnect/PhoneCountryCode",
+        "VPN/PhoneCountryCode",
         countryCodeLineEdit->text().trimmed()
     );
     settings.setValue(
-        "ZJUConnect/PhoneNumber",
+        "VPN/PhoneNumber",
         phoneNumberLineEdit->text().trimmed()
     );
 
     if (atrustRadioButton->isChecked())
     {
-        settings.setValue("ZJUConnect/Protocol", "atrust");
-        settings.setValue("ZJUConnect/AuthType", selectedAuthType);
-        settings.setValue("ZJUConnect/LoginDomain", selectedLoginDomain);
-        settings.setValue("ZJUConnect/LoginURL", selectedLoginUrl);
+        settings.setValue("VPN/Protocol", "atrust");
+        settings.setValue("VPN/AuthType", selectedAuthType);
+        settings.setValue("VPN/LoginDomain", selectedLoginDomain);
+        settings.setValue("VPN/LoginURL", selectedLoginUrl);
     }
     else
     {
-        settings.setValue("ZJUConnect/Protocol", "easyconnect");
+        settings.setValue("VPN/Protocol", "easyconnect");
         settings.setValue(
-            "ZJUConnect/EasyConnectAuthType",
+            "VPN/EasyConnectAuthType",
             certificateAuthenticationRadioButton->isChecked()
                 ? "certificate"
                 : "password"
@@ -207,16 +207,16 @@ QWidget *ConfigurationGuideDialog::createServerPage()
     formLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     serverAddressLineEdit = new QLineEdit(page);
-    serverAddressLineEdit->setPlaceholderText("例如：vpn.example.edu.cn");
+    serverAddressLineEdit->setPlaceholderText("例如：vpn.example.com");
     serverAddressLineEdit->setText(
-        sourceSettings->value("ZJUConnect/ServerAddress").toString()
+        sourceSettings->value("VPN/ServerAddress").toString()
     );
     formLayout->addRow("服务器地址", serverAddressLineEdit);
 
     serverPortSpinBox = new QSpinBox(page);
     serverPortSpinBox->setRange(1, 65535);
     serverPortSpinBox->setValue(
-        sourceSettings->value("ZJUConnect/ServerPort", 443).toInt()
+        sourceSettings->value("VPN/ServerPort", 443).toInt()
     );
     formLayout->addRow("服务器端口", serverPortSpinBox);
 

@@ -8,8 +8,12 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
 #include <QStringView>
+#include <QTimer>
 #include <QVersionNumber>
+
+#include <stdexcept>
 
 #include "application/applicationconstants.h"
 #include "infrastructure/coreprocess/coreexecutable.h"
@@ -134,12 +138,45 @@ UpdateChecker::UpdateChecker(QObject *parent)
           QStringLiteral("正在检查")
       },
       uiNetworkManager(new QNetworkAccessManager(this)),
-      coreNetworkManager(new QNetworkAccessManager(this))
+      coreNetworkManager(new QNetworkAccessManager(this)),
+      coreVersionTimeoutTimer(new QTimer(this))
 {
+    coreVersionTimeoutTimer->setSingleShot(true);
     connect(uiNetworkManager, &QNetworkAccessManager::finished,
             this, &UpdateChecker::handleUiReply);
     connect(coreNetworkManager, &QNetworkAccessManager::finished,
             this, &UpdateChecker::handleCoreReply);
+    connect(coreVersionTimeoutTimer, &QTimer::timeout, this, [this]()
+    {
+        if (coreVersionProcess != nullptr && coreVersionProcess->state() != QProcess::NotRunning)
+        {
+            ++coreVersionGeneration;
+            coreVersionProcess->disconnect(this);
+            coreVersionProcess->kill();
+            coreVersionProcess->waitForFinished(1000);
+            qWarning().noquote() << "检查核心版本失败：核心运行超时";
+            versions.coreVersion = QStringLiteral("错误");
+            coreVersionResolved = false;
+            emit versionInfoChanged(versions);
+        }
+    });
+}
+
+UpdateChecker::~UpdateChecker()
+{
+    if (coreVersionTimeoutTimer != nullptr)
+    {
+        coreVersionTimeoutTimer->stop();
+    }
+    if (coreVersionProcess != nullptr)
+    {
+        coreVersionProcess->disconnect(this);
+        if (coreVersionProcess->state() != QProcess::NotRunning)
+        {
+            coreVersionProcess->kill();
+            coreVersionProcess->waitForFinished(1000);
+        }
+    }
 }
 
 const VersionInfo &UpdateChecker::versionInfo() const
@@ -156,17 +193,13 @@ void UpdateChecker::markDisabled()
 
 void UpdateChecker::check()
 {
-    try
-    {
-        versions.coreVersion = CoreExecutable::version(this);
-        qInfo().noquote() << "检查核心版本成功：" + versions.coreVersion;
-    }
-    catch (const std::runtime_error &error)
-    {
-        qWarning().noquote() << "检查核心版本失败：" + QString(error.what());
-        versions.coreVersion = QStringLiteral("错误");
-    }
+    coreVersionResolved = false;
+    coreLatestResolved = false;
+    coreUpdateLogged = false;
+    versions.coreVersion = QStringLiteral("正在检查");
     emit versionInfoChanged(versions);
+
+    startCoreVersionCheck();
 
     auto createApiRequest = [](const QString &urlString) -> QNetworkRequest
     {
@@ -397,10 +430,100 @@ void UpdateChecker::handleCoreReply(QNetworkReply *reply)
     qInfo().noquote()
         << "检查核心更新成功。最新版本：" + *latestVersion;
     versions.coreLatest = *latestVersion;
+    coreLatestResolved = true;
     emit versionInfoChanged(versions);
 
-    if (isNewerVersion(versions.coreVersion, *latestVersion))
+    logCoreUpdateIfReady();
+}
+
+void UpdateChecker::startCoreVersionCheck()
+{
+    ++coreVersionGeneration;
+    const quint64 generation = coreVersionGeneration;
+
+    if (coreVersionTimeoutTimer != nullptr)
     {
+        coreVersionTimeoutTimer->stop();
+    }
+    if (coreVersionProcess != nullptr)
+    {
+        coreVersionProcess->disconnect(this);
+        if (coreVersionProcess->state() != QProcess::NotRunning)
+        {
+            coreVersionProcess->kill();
+            coreVersionProcess->waitForFinished(1000);
+        }
+        coreVersionProcess->deleteLater();
+        coreVersionProcess = nullptr;
+    }
+
+    auto *process = new QProcess(this);
+    coreVersionProcess = process;
+
+    connect(process, &QProcess::errorOccurred, this, [this, process, generation](QProcess::ProcessError)
+    {
+        if (generation != coreVersionGeneration || coreVersionProcess != process)
+        {
+            return;
+        }
+        if (coreVersionTimeoutTimer != nullptr)
+        {
+            coreVersionTimeoutTimer->stop();
+        }
+        ++coreVersionGeneration;
+        qWarning().noquote() << "检查核心版本失败：核心无法启动";
+        versions.coreVersion = QStringLiteral("错误");
+        coreVersionResolved = false;
+        emit versionInfoChanged(versions);
+    });
+
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, process, generation](int, QProcess::ExitStatus)
+            {
+                if (generation != coreVersionGeneration || coreVersionProcess != process)
+                {
+                    return;
+                }
+                if (coreVersionTimeoutTimer != nullptr)
+                {
+                    coreVersionTimeoutTimer->stop();
+                }
+
+                try
+                {
+                    versions.coreVersion = CoreExecutable::parseVersionOutput(
+                        process->readAllStandardOutput(),
+                        process->readAllStandardError()
+                    );
+                    coreVersionResolved = true;
+                    qInfo().noquote() << "检查核心版本成功：" + versions.coreVersion;
+                }
+                catch (const std::runtime_error &error)
+                {
+                    coreVersionResolved = false;
+                    qWarning().noquote() << "检查核心版本失败：" + QString::fromUtf8(error.what());
+                    versions.coreVersion = QStringLiteral("错误");
+                }
+                emit versionInfoChanged(versions);
+                logCoreUpdateIfReady();
+            });
+
+    process->start(CoreExecutable::path(), {QStringLiteral("-version")});
+    if (coreVersionTimeoutTimer != nullptr)
+    {
+        coreVersionTimeoutTimer->start(3000);
+    }
+}
+
+void UpdateChecker::logCoreUpdateIfReady()
+{
+    if (coreUpdateLogged || !coreVersionResolved || !coreLatestResolved)
+    {
+        return;
+    }
+    if (isNewerVersion(versions.coreVersion, versions.coreLatest))
+    {
+        coreUpdateLogged = true;
         qInfo().noquote() << "核心版本存在更新，可手动更新或通知开发者更新。";
     }
 }

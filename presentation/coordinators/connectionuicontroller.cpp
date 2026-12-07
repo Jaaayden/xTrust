@@ -113,8 +113,8 @@ ConnectionUiController::ConnectionUiController(
             }
             if (saveDetails)
             {
-                settings->setValue("ZJUConnect/PhoneCountryCode", countryCode);
-                settings->setValue("ZJUConnect/PhoneNumber", phoneNumber);
+                settings->setValue("VPN/PhoneCountryCode", countryCode);
+                settings->setValue("VPN/PhoneNumber", phoneNumber);
                 settings->sync();
             }
 
@@ -148,7 +148,7 @@ ConnectionUiController::ConnectionUiController(
         connectionManager,
         &ConnectionManager::finished,
         this,
-        [this](const QString &profileId, ZJU_ERROR error)
+        [this](const QString &profileId, CoreError error)
         {
             this->authenticationDialogs->cancelPendingForProfile(profileId);
             const QString name = displayName(profileId);
@@ -157,9 +157,9 @@ ConnectionUiController::ConnectionUiController(
                 name,
                 QStringLiteral("VPN 断开！")
             );
-            if (error != ZJU_ERROR::NONE)
+            if (error != CoreError::NONE)
             {
-                const QString message = error == ZJU_ERROR::AUTH_EXPIRED
+                const QString message = error == CoreError::AUTH_EXPIRED
                     ? QStringLiteral("配置「%1」登录会话已过期并断开，请重新连接。").arg(name)
                     : QStringLiteral("配置「%1」意外断开！").arg(name);
                 this->notificationHandler(
@@ -224,8 +224,8 @@ void ConnectionUiController::connectProfile(const QString &profileId)
 
     const QString name = displayName(profileId);
 
-    if (settings->contains("ZJUConnect/ServerAddress") &&
-        settings->value("ZJUConnect/ServerAddress").toString().trimmed().isEmpty())
+    if (settings->contains("VPN/ServerAddress") &&
+        settings->value("VPN/ServerAddress").toString().trimmed().isEmpty())
     {
         QMessageBox::critical(
             parentWidget,
@@ -240,11 +240,11 @@ void ConnectionUiController::connectProfile(const QString &profileId)
         settings->value("Credential/Password", "").toString().toUtf8()
     );
     const QString protocol =
-        settings->value("ZJUConnect/Protocol", "easyconnect").toString();
+        settings->value("VPN/Protocol", "atrust").toString();
     const QString authType =
-        settings->value("ZJUConnect/AuthType", "psw").toString();
+        settings->value("VPN/AuthType", "psw").toString();
     const QString easyconnectAuthType = settings->value(
-        "ZJUConnect/EasyConnectAuthType",
+        "VPN/EasyConnectAuthType",
         settings->value("Credential/CertFile", "").toString().isEmpty()
             ? "password"
             : "certificate"
@@ -311,7 +311,7 @@ void ConnectionUiController::connectProfile(const QString &profileId)
     }
 
 #if defined(Q_OS_WIN)
-    if (settings->value("ZJUConnect/TUNMode").toBool() &&
+    if (settings->value("VPN/TUNMode").toBool() &&
         !Privileges::isElevated())
     {
         if (Privileges::relaunchElevated())
@@ -336,11 +336,11 @@ void ConnectionUiController::connectProfile(const QString &profileId)
     if (protocol == "atrust" && authType == "smsCheckCode")
     {
         QString countryCode = settings
-            ->value("ZJUConnect/PhoneCountryCode", "86")
+            ->value("VPN/PhoneCountryCode", "86")
             .toString()
             .trimmed();
         const QString phoneNumber = settings
-            ->value("ZJUConnect/PhoneNumber", "")
+            ->value("VPN/PhoneNumber", "")
             .toString()
             .trimmed();
         if (countryCode.isEmpty() || phoneNumber.isEmpty())
@@ -431,8 +431,8 @@ void ConnectionUiController::enableSystemProxyFor(
         return;
     }
 
-    const int httpPort = settings->value("ZJUConnect/HTTPPort").toInt();
-    const int socksPort = settings->value("ZJUConnect/SOCKS5Port").toInt();
+    const int httpPort = settings->value("VPN/HTTPPort").toInt();
+    const int socksPort = settings->value("VPN/SOCKS5Port").toInt();
     const SystemProxyConfig proxyConfig{
         httpPort,
         socksPort,
@@ -582,8 +582,8 @@ void ConnectionUiController::startConnection(
         profileId,
         name,
         QStringLiteral("正在启动连接（SOCKS5 :%1，HTTP :%2）")
-            .arg(settings->value("ZJUConnect/SOCKS5Port").toInt())
-            .arg(settings->value("ZJUConnect/HTTPPort").toInt())
+            .arg(settings->value("VPN/SOCKS5Port").toInt())
+            .arg(settings->value("VPN/HTTPPort").toInt())
     );
 
     if (settings->value("Common/AutoSetProxy", false).toBool())
@@ -610,49 +610,49 @@ void ConnectionUiController::startConnection(
 
 void ConnectionUiController::showConnectionError(
     const QString &displayName,
-    ZJU_ERROR error
+    CoreError error
 )
 {
     QString message;
     switch (error)
     {
-    case ZJU_ERROR::INVALID_DETAIL:
+    case CoreError::INVALID_DETAIL:
         message = "登录失败！\n请检查设置中的网络账号和密码是否设置正确。";
         break;
-    case ZJU_ERROR::BRUTE_FORCE:
+    case CoreError::BRUTE_FORCE:
         message = "登录失败！\n登录尝试过于频繁，IP 被风控，请稍后重试或换用 EasyConnect。";
         break;
-    case ZJU_ERROR::OTHER_LOGIN_FAILED:
+    case CoreError::OTHER_LOGIN_FAILED:
         message = "登录失败！\n未知原因，可将日志反馈给开发者以便调查。";
         break;
-    case ZJU_ERROR::ACCESS_DENIED:
+    case CoreError::ACCESS_DENIED:
         message = "权限不足！\n请关闭程序，点击右键以管理员身份运行。";
         break;
-    case ZJU_ERROR::LISTEN_FAILED:
+    case CoreError::LISTEN_FAILED:
         message = "监听失败！\n请检查对应配置的 SOCKS5/HTTP 端口是否被其他程序占用，或在设置中更换端口。";
         break;
-    case ZJU_ERROR::CLIENT_FAILED:
+    case CoreError::CLIENT_FAILED:
         message = "连接失败！\n可能是响应超时，请检查本地网络配置是否正常，服务器设置是否正确。";
         break;
-    case ZJU_ERROR::CAPTCHA_FAILED:
+    case CoreError::CAPTCHA_FAILED:
         message = "登录失败！\n验证码问题，可能是验证码已过期或者有误。";
         break;
-    case ZJU_ERROR::PROGRAM_NOT_FOUND:
+    case CoreError::PROGRAM_NOT_FOUND:
         message = "程序未找到！\n请检查核心是否在正确路径下，检查是否解压在当前目录下。";
         break;
-    case ZJU_ERROR::INTERACTIVE_ERROR:
+    case CoreError::INTERACTIVE_ERROR:
         message = "登录失败！\n请检查您的输入是否正确，检查是否完成 SSO 登录。";
         break;
-    case ZJU_ERROR::AUTH_NOT_AVAILABLE:
+    case CoreError::AUTH_NOT_AVAILABLE:
         message = "认证方式/登录域不可用！\n请通过“获取认证方式”按钮配置认证方式。";
         break;
-    case ZJU_ERROR::AUTH_EXPIRED:
+    case CoreError::AUTH_EXPIRED:
         message = "认证已过期！\n请重新登录。";
         break;
-    case ZJU_ERROR::OTHER:
+    case CoreError::OTHER:
         message = "其它错误！\n未知原因，可将日志反馈给开发者以便调查。";
         break;
-    case ZJU_ERROR::NONE:
+    case CoreError::NONE:
         return;
     }
     QMessageBox::critical(

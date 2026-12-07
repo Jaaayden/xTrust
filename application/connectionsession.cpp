@@ -17,11 +17,11 @@ ConnectionSession::ConnectionSession(CoreProcess *coreProcess, QObject *parent)
     connect(coreProcess, &CoreProcess::askSudoPass,
             this, &ConnectionSession::handleSudoPasswordRequest);
 
-    connect(coreProcess, &CoreProcess::error, this, [this](ZJU_ERROR error)
+    connect(coreProcess, &CoreProcess::error, this, [this](CoreError error)
     {
-        const bool hadError = sessionState.error() != ZJU_ERROR::NONE;
+        const bool hadError = sessionState.error() != CoreError::NONE;
         sessionState.recordError(error);
-        if (error == ZJU_ERROR::AUTH_EXPIRED
+        if (error == CoreError::AUTH_EXPIRED
             && !hadError
             && sessionState.state() == ConnectionState::Running)
         {

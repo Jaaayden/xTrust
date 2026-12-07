@@ -320,7 +320,7 @@ MainWindow::MainWindow(
                 refreshInspector();
             });
     connect(connectionManager, &ConnectionManager::finished, this,
-            [this](const QString &profileId, ZJU_ERROR)
+            [this](const QString &profileId, CoreError)
             {
                 refreshProfileCard(profileId);
                 refreshActiveSummary();
@@ -342,9 +342,9 @@ MainWindow::MainWindow(
                 refreshTrayMenu();
             });
 
-    setWindowIcon(QIcon(QPixmap(":/resource/icon.png").scaled(
-        512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
-    )));
+#ifndef Q_OS_MACOS
+    setWindowIcon(QIcon(QStringLiteral(":/resource/icon.png")));
+#endif
     ui->applicationNameLabel->setText(QApplication::applicationDisplayName());
 
     setupTrayIcon();
@@ -521,7 +521,13 @@ MainWindow::MainWindow(
     }
     if (shouldCheckUpdate)
     {
-        updateChecker->check();
+        QTimer::singleShot(0, this, [this]()
+        {
+            if (updateChecker != nullptr)
+            {
+                updateChecker->check();
+            }
+        });
     }
     else
     {
@@ -743,6 +749,11 @@ void MainWindow::applyColorScheme(Qt::ColorScheme scheme)
         return;
     }
 
+    QString monoFamily = QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+    monoFamily.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    monoFamily.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    styleSheet.replace(QStringLiteral("__MONO_FONT__"), monoFamily);
+
     setStyleSheet(styleSheet);
 }
 
@@ -868,8 +879,8 @@ void MainWindow::refreshProfileCard(const QString &profileId)
 
     QSettings *profileSettings = profileService->settingsFor(profileId);
     const QString protocolSetting = profileSettings != nullptr
-        ? profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString()
-        : QStringLiteral("easyconnect");
+        ? profileSettings->value("VPN/Protocol", "atrust").toString()
+        : QStringLiteral("atrust");
     const QString protocolLabel = protocolSetting.compare("atrust", Qt::CaseInsensitive) == 0
         ? QStringLiteral("aTrust")
         : QStringLiteral("EasyConnect");
@@ -889,18 +900,18 @@ void MainWindow::refreshProfileCard(const QString &profileId)
     viewModel.displayName = profileService->displayName(profileId);
     viewModel.protocolLabel = protocolLabel;
     viewModel.serverAddress = profileSettings != nullptr
-        ? profileSettings->value("ZJUConnect/ServerAddress").toString()
+        ? profileSettings->value("VPN/ServerAddress").toString()
         : QString();
     viewModel.socksPort = profileSettings != nullptr
-        ? profileSettings->value("ZJUConnect/SOCKS5Port").toInt()
+        ? profileSettings->value("VPN/SOCKS5Port").toInt()
         : 0;
     viewModel.httpPort = profileSettings != nullptr
-        ? profileSettings->value("ZJUConnect/HTTPPort").toInt()
+        ? profileSettings->value("VPN/HTTPPort").toInt()
         : 0;
     viewModel.autoConnect = profileSettings != nullptr
         && profileSettings->value("Common/ConnectAfterStart", false).toBool();
     viewModel.tunEnabled = profileSettings != nullptr
-        && profileSettings->value("ZJUConnect/TUNMode", false).toBool();
+        && profileSettings->value("VPN/TUNMode", false).toBool();
     viewModel.systemProxyOwner = ownsSystemProxy;
     viewModel.systemProxyBusy = systemProxySession->isBusy();
     viewModel.selected = (profileId == selectedProfileId);
@@ -994,7 +1005,7 @@ void MainWindow::refreshInspector()
     ui->inspectorProfileNameLabel->setToolTip(displayName);
 
     const QString protocolSetting =
-        profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString();
+        profileSettings->value("VPN/Protocol", "atrust").toString();
     const QString protocolLabel =
         protocolSetting.compare("atrust", Qt::CaseInsensitive) == 0
             ? QStringLiteral("aTrust")
@@ -1018,7 +1029,7 @@ void MainWindow::refreshInspector()
     repolishWidget(ui->inspectorStatusLabel);
 
     const QString serverAddress =
-        profileSettings->value("ZJUConnect/ServerAddress").toString().trimmed();
+        profileSettings->value("VPN/ServerAddress").toString().trimmed();
     if (serverAddress.isEmpty())
     {
         ui->inspectorServerLabel->setText(QStringLiteral("未配置服务器"));
@@ -1038,7 +1049,7 @@ void MainWindow::refreshInspector()
         ownsSystemProxy ? QStringLiteral("清除系统代理") : QStringLiteral("设为系统代理")
     );
 
-    const int socksPort = profileSettings->value("ZJUConnect/SOCKS5Port").toInt();
+    const int socksPort = profileSettings->value("VPN/SOCKS5Port").toInt();
     if (socksPort > 0)
     {
         const QString endpoint = QStringLiteral("127.0.0.1:%1").arg(socksPort);
@@ -1063,7 +1074,7 @@ void MainWindow::refreshInspector()
     }
     repolishWidget(ui->inspectorSocksChip);
 
-    const int httpPort = profileSettings->value("ZJUConnect/HTTPPort").toInt();
+    const int httpPort = profileSettings->value("VPN/HTTPPort").toInt();
     if (httpPort > 0)
     {
         const QString endpoint = QStringLiteral("127.0.0.1:%1").arg(httpPort);
@@ -1099,7 +1110,7 @@ void MainWindow::copyInspectorEndpoint(bool isSocks)
     }
 
     const int port = profileSettings
-        ->value(isSocks ? "ZJUConnect/SOCKS5Port" : "ZJUConnect/HTTPPort")
+        ->value(isSocks ? "VPN/SOCKS5Port" : "VPN/HTTPPort")
         .toInt();
     if (port <= 0)
     {
@@ -1198,11 +1209,7 @@ void MainWindow::setupTrayIcon()
     MacAppIntegration::setStatusBarItemTooltip(QApplication::applicationName());
 #else
     trayIcon = new QSystemTrayIcon(this);
-    trayIcon->setIcon(
-        QIcon(QPixmap(":/resource/icon.png").scaled(
-            512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
-        ))
-    );
+    trayIcon->setIcon(QIcon(QStringLiteral(":/resource/icon.png")));
     trayIcon->setToolTip(QApplication::applicationName());
     connect(trayIcon, &QSystemTrayIcon::activated, this, [&](QSystemTrayIcon::ActivationReason reason)
     {
@@ -1241,7 +1248,7 @@ void MainWindow::refreshTrayMenu()
         const bool active = connectionManager->isActive(profileId);
         QSettings *profileSettings = profileService->settingsFor(profileId);
         const int socksPort = profileSettings != nullptr
-            ? profileSettings->value("ZJUConnect/SOCKS5Port").toInt()
+            ? profileSettings->value("VPN/SOCKS5Port").toInt()
             : 0;
 
         const QString text = QStringLiteral("%1 %2 (:%3) — %4")
@@ -1655,8 +1662,8 @@ void MainWindow::createProfile()
     upgradeSettingsForProfile(newProfileId);
 
     QSettings *newSettings = profileService->settingsFor(newProfileId);
-    const int socksPort = newSettings ? newSettings->value("ZJUConnect/SOCKS5Port").toInt() : 0;
-    const int httpPort = newSettings ? newSettings->value("ZJUConnect/HTTPPort").toInt() : 0;
+    const int socksPort = newSettings ? newSettings->value("VPN/SOCKS5Port").toInt() : 0;
+    const int httpPort = newSettings ? newSettings->value("VPN/HTTPPort").toInt() : 0;
 
     selectProfile(newProfileId);
     qInfo().noquote()
@@ -1775,19 +1782,19 @@ void MainWindow::openConfigurationGuideForProfile(const QString &profileId)
     }
 
     const QString oldServerAddress =
-        profileSettings->value("ZJUConnect/ServerAddress").toString();
+        profileSettings->value("VPN/ServerAddress").toString();
     const int oldServerPort =
-        profileSettings->value("ZJUConnect/ServerPort").toInt();
+        profileSettings->value("VPN/ServerPort").toInt();
     const QString oldProtocol =
-        profileSettings->value("ZJUConnect/Protocol").toString();
+        profileSettings->value("VPN/Protocol").toString();
     const QString oldAuthType =
-        profileSettings->value("ZJUConnect/AuthType").toString();
+        profileSettings->value("VPN/AuthType").toString();
     const QString oldEasyConnectAuthType =
-        profileSettings->value("ZJUConnect/EasyConnectAuthType").toString();
+        profileSettings->value("VPN/EasyConnectAuthType").toString();
     const QString oldLoginDomain =
-        profileSettings->value("ZJUConnect/LoginDomain").toString();
+        profileSettings->value("VPN/LoginDomain").toString();
     const QString oldLoginUrl =
-        profileSettings->value("ZJUConnect/LoginURL").toString();
+        profileSettings->value("VPN/LoginURL").toString();
 
     ConfigurationGuideDialog guide(this, profileSettings);
     guide.setWindowTitle(QStringLiteral("配置引导 - ") + displayName);
@@ -1798,14 +1805,14 @@ void MainWindow::openConfigurationGuideForProfile(const QString &profileId)
     guide.applyTo(*profileSettings);
 
     const bool authenticationSettingsChanged =
-        oldServerAddress != profileSettings->value("ZJUConnect/ServerAddress").toString()
-        || oldServerPort != profileSettings->value("ZJUConnect/ServerPort").toInt()
-        || oldProtocol != profileSettings->value("ZJUConnect/Protocol").toString()
-        || oldAuthType != profileSettings->value("ZJUConnect/AuthType").toString()
+        oldServerAddress != profileSettings->value("VPN/ServerAddress").toString()
+        || oldServerPort != profileSettings->value("VPN/ServerPort").toInt()
+        || oldProtocol != profileSettings->value("VPN/Protocol").toString()
+        || oldAuthType != profileSettings->value("VPN/AuthType").toString()
         || oldEasyConnectAuthType
-            != profileSettings->value("ZJUConnect/EasyConnectAuthType").toString()
-        || oldLoginDomain != profileSettings->value("ZJUConnect/LoginDomain").toString()
-        || oldLoginUrl != profileSettings->value("ZJUConnect/LoginURL").toString();
+            != profileSettings->value("VPN/EasyConnectAuthType").toString()
+        || oldLoginDomain != profileSettings->value("VPN/LoginDomain").toString()
+        || oldLoginUrl != profileSettings->value("VPN/LoginURL").toString();
     if (authenticationSettingsChanged)
     {
         ApplicationPaths::clearClientData(profileId);
@@ -1994,9 +2001,9 @@ void MainWindow::setDeviceTrust(const QString &profileId, bool trusted)
     {
         DeviceTrust::set(
             this,
-            profileSettings->value("ZJUConnect/Protocol", "easyconnect").toString(),
-            profileSettings->value("ZJUConnect/ServerAddress").toString(),
-            profileSettings->value("ZJUConnect/ServerPort").toInt(),
+            profileSettings->value("VPN/Protocol", "atrust").toString(),
+            profileSettings->value("VPN/ServerAddress").toString(),
+            profileSettings->value("VPN/ServerPort").toInt(),
             profileId,
             trusted
         );
