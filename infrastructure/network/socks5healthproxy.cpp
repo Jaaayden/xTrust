@@ -12,6 +12,7 @@ namespace
 constexpr qint64 MaxRelayBufferBytes = 1024 * 1024;
 constexpr qsizetype MaxControlBufferBytes = 16 * 1024;
 constexpr int HealthProbeIdleTimeoutMs = 5000;
+constexpr int HandshakeTimeoutMs = 15000;
 
 QByteArray socks5Reply(quint8 replyCode)
 {
@@ -46,9 +47,11 @@ public:
         client->setParent(this);
         client->setReadBufferSize(256 * 1024);
         client->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+        client->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
 
         idleTimer.setSingleShot(true);
         connect(&idleTimer, &QTimer::timeout, this, &ClientBridge::abortAndClose);
+        idleTimer.start(HandshakeTimeoutMs);
 
         connect(client, &QTcpSocket::readyRead, this, &ClientBridge::onClientReadyRead);
         connect(client, &QTcpSocket::bytesWritten, this, &ClientBridge::onClientBytesWritten);
@@ -332,6 +335,7 @@ private:
         upstream = new QTcpSocket(this);
         upstream->setReadBufferSize(256 * 1024);
         upstream->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+        upstream->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
 
         connect(upstream, &QTcpSocket::connected, this, &ClientBridge::onUpstreamConnected);
         connect(upstream, &QTcpSocket::readyRead, this, &ClientBridge::onUpstreamReadyRead);
@@ -398,6 +402,7 @@ private:
         upstreamGreetingBuffer.clear();
 
         stage = Stage::Relaying;
+        idleTimer.stop();
         upstream->write(rawSocksRequest);
         rawSocksRequest.clear();
 

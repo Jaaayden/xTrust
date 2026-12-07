@@ -51,8 +51,9 @@ ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
         processOutput(standardErrorBuffer, zjuConnectProcess->readAllStandardError());
     });
 
-    connect(zjuConnectProcess, &QProcess::errorOccurred, this, [&](QProcess::ProcessError err)
+    connect(zjuConnectProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err)
     {
+        Q_UNUSED(err);
         if (stopRequested)
         {
             return;
@@ -67,7 +68,7 @@ ZjuConnectProcess::ZjuConnectProcess(QObject *parent)
         }
     });
 
-    connect(zjuConnectProcess, &QProcess::finished, this, [&]()
+    connect(zjuConnectProcess, &QProcess::finished, this, [this]()
     {
         if (socks5HealthProxy != nullptr)
         {
@@ -288,7 +289,7 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
     // format according to the active protocol.
     if (tempDir == nullptr)
     {
-        tempDir = new QTemporaryDir;
+        tempDir = std::make_unique<QTemporaryDir>();
         tempDir->setAutoRemove(true);
     }
     runtimePaths.graphCodeFile = tempDir->filePath("graph.jpg");
@@ -353,7 +354,7 @@ void ZjuConnectProcess::start(const ConnectionProfile &profile)
 
     zjuConnectProcess->setProcessEnvironment(processEnvironment);
     zjuConnectProcess->start(programToStart, finalArgs);
-    zjuConnectProcess->waitForStarted();
+    zjuConnectProcess->waitForStarted(5000);
     if (zjuConnectProcess->state() == QProcess::NotRunning)
     {
         if (socks5HealthProxy != nullptr)

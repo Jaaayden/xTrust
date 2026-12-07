@@ -3,6 +3,7 @@
 #include "ui_authinfowindow.h"
 #include <QDialog>
 #include <QProcess>
+#include <QTimer>
 
 class AuthInfoWindow : public QDialog
 {
@@ -21,6 +22,7 @@ signals:
 private:
 	Ui::AuthInfoWindow *ui;
     QProcess *proc_ = nullptr;
+    QTimer *timeoutTimer_ = nullptr;
     QByteArray stdoutBuf_;
     QByteArray stderrBuf_;
 };

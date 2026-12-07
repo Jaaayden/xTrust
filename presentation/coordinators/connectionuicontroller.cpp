@@ -420,6 +420,11 @@ void ConnectionUiController::enableSystemProxyFor(
     bool skipExternalConflictPrompt
 )
 {
+    if (systemProxySession->isBusy())
+    {
+        return;
+    }
+
     QSettings *settings = profileService->settingsFor(profileId);
     if (settings == nullptr)
     {
@@ -438,16 +443,22 @@ void ConnectionUiController::enableSystemProxyFor(
         systemProxySession,
         &SystemProxySession::conflictCheckFinished,
         this,
-        [this, profileId, settings, proxyConfig, httpPort, socksPort, skipExternalConflictPrompt](bool conflict)
+        [this, profileId, proxyConfig, httpPort, socksPort, skipExternalConflictPrompt](bool conflict)
         {
             if (!connectionManager->isActive(profileId))
             {
                 return;
             }
 
+            QSettings *currentSettings = profileService->settingsFor(profileId);
+            if (currentSettings == nullptr)
+            {
+                return;
+            }
+
             if (!skipExternalConflictPrompt
                 && conflict
-                && !settings->value(
+                && !currentSettings->value(
                     "Common/SuppressProxyOverrideWarning",
                     false
                 ).toBool())
@@ -468,11 +479,11 @@ void ConnectionUiController::enableSystemProxyFor(
                 }
                 if (dontShowCheckBox->isChecked())
                 {
-                    settings->setValue(
+                    currentSettings->setValue(
                         "Common/SuppressProxyOverrideWarning",
                         true
                     );
-                    settings->sync();
+                    currentSettings->sync();
                 }
             }
             else if (conflict && !skipExternalConflictPrompt)

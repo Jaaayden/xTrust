@@ -237,12 +237,20 @@ void ProfileCardWidget::setViewModel(const ProfileCardViewModel &viewModel)
 
     const bool active = isSessionActiveState(viewModel.state);
     const QString stateProp = statePropertyValue(viewModel.state);
+    const QString selectedProp = viewModel.selected ? QStringLiteral("true") : QStringLiteral("false");
 
-    setProperty("selected", viewModel.selected ? QStringLiteral("true") : QStringLiteral("false"));
-    repolish(this);
+    if (property("selected").toString() != selectedProp)
+    {
+        setProperty("selected", selectedProp);
+        repolish(this);
+    }
 
-    statusIndicator->setProperty("connectionState", stateProp);
-    repolish(statusIndicator);
+    const bool statePropChanged = statusIndicator->property("connectionState").toString() != stateProp;
+    if (statePropChanged)
+    {
+        statusIndicator->setProperty("connectionState", stateProp);
+        repolish(statusIndicator);
+    }
 
     fullDisplayName = viewModel.displayName;
     nameLabel->setToolTip(fullDisplayName);
@@ -261,12 +269,18 @@ void ProfileCardWidget::setViewModel(const ProfileCardViewModel &viewModel)
     httpPortChip->setText(formatPortChip(QStringLiteral("HTTP"), viewModel.httpPort));
 
     statusLabel->setText(stateStatusText(viewModel.state));
-    statusLabel->setProperty("connectionState", stateProp);
-    repolish(statusLabel);
+    if (statePropChanged)
+    {
+        statusLabel->setProperty("connectionState", stateProp);
+        repolish(statusLabel);
+    }
 
     actionButton->setText(active ? QStringLiteral("断开") : QStringLiteral("连接"));
-    actionButton->setProperty("connectionState", stateProp);
-    repolish(actionButton);
+    if (statePropChanged)
+    {
+        actionButton->setProperty("connectionState", stateProp);
+        repolish(actionButton);
+    }
 
     guideAction->setEnabled(!active);
     systemProxyAction->setEnabled(active && !viewModel.systemProxyBusy);

@@ -352,6 +352,10 @@ QToolButton#profileCardMoreButton:disabled {
     color: #484F58;
 }
 
+QComboBox#logFilterComboBox::down-arrow {
+    image: url(:/resource/chevron-down-dark.png);
+}
+
 QComboBox#logFilterComboBox QAbstractItemView {
     background: #161B22;
     border-color: #2B323D;

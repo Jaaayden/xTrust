@@ -109,6 +109,10 @@ QComboBox QAbstractItemView {
     selection-color: #60A5FA;
 }
 
+QDialog#SettingWindow QComboBox::down-arrow {
+    image: url(:/resource/chevron-down-dark.png);
+}
+
 QPushButton[role="secondaryButton"],
 QPushButton[role="inlineIconButton"],
 QPushButton#cancelButton,

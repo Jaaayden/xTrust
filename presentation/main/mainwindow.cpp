@@ -14,10 +14,8 @@
 #include <QLabel>
 #include <QMargins>
 #include <QMessageBox>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPixmap>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStyleHints>
@@ -187,43 +185,6 @@ void assignMenuShortcut(
         action->setShortcut(sequence);
     }
 }
-
-#ifdef Q_OS_MACOS
-QPixmap renderMacTemplatePixmap(int logicalSize, qreal dpr)
-{
-    const int pixelSize = qRound(logicalSize * dpr);
-    QPixmap pixmap(pixelSize, pixelSize);
-    pixmap.setDevicePixelRatio(dpr);
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-
-    const qreal s = static_cast<qreal>(logicalSize);
-    auto drawBar = [&](qreal x1, qreal y1, qreal x2, qreal y2, qreal width)
-    {
-        QPen pen(Qt::black, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        painter.setPen(pen);
-        painter.drawLine(QPointF(x1 * s, y1 * s), QPointF(x2 * s, y2 * s));
-    };
-
-    // Three parallel diagonal rounded ribbons mirroring the xTrust app icon
-    drawBar(0.20, 0.45, 0.50, 0.16, 0.14 * s);
-    drawBar(0.24, 0.72, 0.76, 0.22, 0.15 * s);
-    drawBar(0.50, 0.84, 0.80, 0.55, 0.14 * s);
-
-    return pixmap;
-}
-
-QIcon createMacMenuBarIcon()
-{
-    QIcon icon;
-    icon.addPixmap(renderMacTemplatePixmap(18, 1.0));
-    icon.addPixmap(renderMacTemplatePixmap(18, 2.0));
-    icon.setIsMask(true);
-    return icon;
-}
-#endif
 }
 
 MainWindow::MainWindow(
@@ -445,7 +406,7 @@ MainWindow::MainWindow(
             });
 
     // 文件-清除系统代理
-    connect(ui->disableProxyAction, &QAction::triggered,
+    connect(ui->disableProxyAction, &QAction::triggered, this,
             [this]()
             {
                 QMessageBox messageBox(this);
@@ -492,8 +453,8 @@ MainWindow::MainWindow(
             this, &MainWindow::triggerManualUpdateCheck);
 
     // 帮助-项目主页
-    connect(ui->projectAction, &QAction::triggered,
-            [&]()
+    connect(ui->projectAction, &QAction::triggered, this,
+            []()
             {
                 QDesktopServices::openUrl(QUrl(
                     "https://github.com/" + ApplicationConstants::RepositoryName
@@ -501,15 +462,15 @@ MainWindow::MainWindow(
             });
 
     // 帮助-关于本软件
-    connect(ui->aboutAction, &QAction::triggered,
-            [&]()
+    connect(ui->aboutAction, &QAction::triggered, this,
+            [this]()
             {
                 PresentationHelpers::showAboutDialog(this);
             });
 
     // 复制日志
-    connect(ui->copyLogPushButton, &QPushButton::clicked,
-            [&]()
+    connect(ui->copyLogPushButton, &QPushButton::clicked, this,
+            [this]()
             {
                 auto logText = ui->logPlainTextEdit->toPlainText();
                 QApplication::clipboard()->setText(logText);
@@ -517,8 +478,8 @@ MainWindow::MainWindow(
     );
 
     // 清空日志
-    connect(ui->clearLogPushButton, &QPushButton::clicked,
-            [&]()
+    connect(ui->clearLogPushButton, &QPushButton::clicked, this,
+            [this]()
             {
                 logEntries.clear();
                 ui->logPlainTextEdit->clear();
@@ -596,8 +557,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         if (!hasShownBackgroundHideNotice
             && connectionManager != nullptr
             && connectionManager->hasAnyActiveSession()
-            && trayIcon != nullptr
-            && trayIcon->isVisible())
+            && isTrayIconVisible())
         {
             hasShownBackgroundHideNotice = true;
             showNotification(
@@ -720,13 +680,19 @@ bool MainWindow::matchesLogFilter(const LogRecord &record) const
 
 void MainWindow::renderFilteredLogs()
 {
-    ui->logPlainTextEdit->clear();
+    QStringList matchingEntries;
+    matchingEntries.reserve(logEntries.size());
     for (const LogRecord &record : logEntries)
     {
         if (matchesLogFilter(record))
         {
-            ui->logPlainTextEdit->appendPlainText(record.text);
+            matchingEntries.append(record.text);
         }
+    }
+    ui->logPlainTextEdit->setPlainText(matchingEntries.join('\n'));
+    if (QScrollBar *scrollBar = ui->logPlainTextEdit->verticalScrollBar())
+    {
+        scrollBar->setValue(scrollBar->maximum());
     }
 }
 
@@ -994,6 +960,17 @@ void MainWindow::refreshActiveSummary()
     repolishWidget(ui->activeSummaryLabel);
 
     ui->disconnectAllPushButton->setEnabled(!activeIds.isEmpty());
+
+    const QString trayTooltip = QStringLiteral("%1 — %2")
+        .arg(QApplication::applicationName(), ui->activeSummaryLabel->text());
+#ifdef Q_OS_MACOS
+    MacAppIntegration::setStatusBarItemTooltip(trayTooltip);
+#else
+    if (trayIcon != nullptr)
+    {
+        trayIcon->setToolTip(trayTooltip);
+    }
+#endif
 }
 
 void MainWindow::refreshInspector()
@@ -1210,16 +1187,22 @@ void MainWindow::refreshSelectionDependentActions()
 
 void MainWindow::setupTrayIcon()
 {
-    trayIcon = new QSystemTrayIcon(this);
+    trayMenu = new QMenu(this);
 #ifdef Q_OS_MACOS
-    trayIcon->setIcon(createMacMenuBarIcon());
+    trayIcon = nullptr;
+    MacAppIntegration::setupStatusBarItem(
+        trayMenu,
+        [this]() { refreshTrayMenu(); },
+        [this]() { showAndActivate(); }
+    );
+    MacAppIntegration::setStatusBarItemTooltip(QApplication::applicationName());
 #else
+    trayIcon = new QSystemTrayIcon(this);
     trayIcon->setIcon(
         QIcon(QPixmap(":/resource/icon.png").scaled(
             512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation
         ))
     );
-#endif
     trayIcon->setToolTip(QApplication::applicationName());
     connect(trayIcon, &QSystemTrayIcon::activated, this, [&](QSystemTrayIcon::ActivationReason reason)
     {
@@ -1232,9 +1215,8 @@ void MainWindow::setupTrayIcon()
             break;
         }
     });
-
-    trayMenu = new QMenu(this);
     trayIcon->setContextMenu(trayMenu);
+#endif
     refreshTrayMenu();
 }
 
@@ -1285,8 +1267,14 @@ void MainWindow::refreshTrayMenu()
     });
 
     trayMenu->addSeparator();
-    trayShowAction = trayMenu->addAction(QStringLiteral("显示主界面"));
+    trayShowAction = trayMenu->addAction(QStringLiteral("打开主窗口"));
     connect(trayShowAction, &QAction::triggered, this, &MainWindow::showAndActivate);
+
+    traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
+    connect(traySettingsAction, &QAction::triggered, this, [this]()
+    {
+        openSettingsForProfile(selectedProfileId);
+    });
 
     trayCheckUpdateAction = trayMenu->addAction(QStringLiteral("检查更新"));
     connect(trayCheckUpdateAction, &QAction::triggered, this, [this]()
@@ -1295,12 +1283,7 @@ void MainWindow::refreshTrayMenu()
         triggerManualUpdateCheck();
     });
 
-    traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
-    connect(traySettingsAction, &QAction::triggered, this, [this]()
-    {
-        openSettingsForProfile(selectedProfileId);
-    });
-
+    trayMenu->addSeparator();
     trayCloseAction = trayMenu->addAction(
         QStringLiteral("退出 ") + QApplication::applicationName()
     );
@@ -1309,6 +1292,9 @@ void MainWindow::refreshTrayMenu()
 
 void MainWindow::setupProfileMenu()
 {
+    profileSelectGroup = new QActionGroup(ui->profileMenu);
+    profileSelectGroup->setExclusive(true);
+
     ui->profileMenu->addSeparator();
     toggleSelectedProfileAction = ui->profileMenu->addAction(QStringLiteral("连接当前配置"));
     disconnectAllAction = ui->profileMenu->addAction(QStringLiteral("全部断开"));
@@ -1354,13 +1340,14 @@ void MainWindow::refreshProfileMenu()
 {
     for (QAction *action : profileSelectActions)
     {
+        if (profileSelectGroup != nullptr)
+        {
+            profileSelectGroup->removeAction(action);
+        }
         ui->profileMenu->removeAction(action);
         delete action;
     }
     profileSelectActions.clear();
-
-    auto *selectGroup = new QActionGroup(ui->profileMenu);
-    selectGroup->setExclusive(true);
 
     const QStringList allIds = profileService->allProfileIds();
     if (allIds.isEmpty())
@@ -1377,7 +1364,10 @@ void MainWindow::refreshProfileMenu()
         QAction *action = ui->profileMenu->addAction(label);
         action->setCheckable(true);
         action->setChecked(profileId == selectedProfileId);
-        selectGroup->addAction(action);
+        if (profileSelectGroup != nullptr)
+        {
+            profileSelectGroup->addAction(action);
+        }
         connect(action, &QAction::triggered, this, [this, profileId]()
         {
             selectProfile(profileId);
@@ -1478,12 +1468,8 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
     }
 #endif
 
-    if (trayIcon != nullptr)
-    {
-        trayIcon->setVisible(showTrayIcon);
-    }
-
 #ifdef Q_OS_MACOS
+    MacAppIntegration::setStatusBarItemVisible(showTrayIcon);
     const bool hasVisibleSetting = settingWindow != nullptr && settingWindow->isVisible();
     const bool keepForeground = preserveWindowFocus && (isVisible() || hasVisibleSetting);
     MacAppIntegration::setDockIconVisible(showDockIcon, keepForeground);
@@ -1505,6 +1491,10 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
         });
     }
 #else
+    if (trayIcon != nullptr)
+    {
+        trayIcon->setVisible(showTrayIcon);
+    }
     Q_UNUSED(preserveWindowFocus);
     Q_UNUSED(showDockIcon);
 #endif
@@ -1521,6 +1511,15 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
         const QSignalBlocker blocker(toggleDockIconAction);
         toggleDockIconAction->setChecked(showDockIcon);
     }
+}
+
+bool MainWindow::isTrayIconVisible() const
+{
+#ifdef Q_OS_MACOS
+    return MacAppIntegration::isStatusBarItemVisible();
+#else
+    return trayIcon != nullptr && trayIcon->isVisible();
+#endif
 }
 
 bool MainWindow::shouldKeepRunningInBackground() const
@@ -1698,6 +1697,16 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
 
     if (settingWindow != nullptr)
     {
+        if (settingWindow->targetProfileId() == effectiveProfileId)
+        {
+            settingWindow->show();
+            settingWindow->raise();
+            settingWindow->activateWindow();
+#ifdef Q_OS_MACOS
+            MacAppIntegration::activateApplication();
+#endif
+            return;
+        }
         settingWindow->close();
     }
 
@@ -2096,6 +2105,14 @@ void MainWindow::showNotification(
     QSystemTrayIcon::MessageIcon icon
 )
 {
+#ifdef Q_OS_MACOS
+    Q_UNUSED(icon);
+    if (!isTrayIconVisible())
+    {
+        return;
+    }
+    MacAppIntegration::showNotification(title, content);
+#else
     if (trayIcon == nullptr || !trayIcon->isVisible())
     {
         return;
@@ -2113,6 +2130,7 @@ void MainWindow::showNotification(
         disconnect(trayIcon, &QSystemTrayIcon::messageClicked, nullptr, nullptr);
         showAndActivate();
     });
+#endif
 }
 
 void MainWindow::cleanUpWhenQuit()
@@ -2144,6 +2162,7 @@ void MainWindow::gracefullyQuit()
     if (connectionManager != nullptr && connectionManager->hasAnyActiveSession())
     {
         connectionUiController->disconnectAll();
+        QTimer::singleShot(5000, qApp, &QCoreApplication::quit);
     }
     else
     {
@@ -2153,6 +2172,10 @@ void MainWindow::gracefullyQuit()
 
 MainWindow::~MainWindow()
 {
+#ifdef Q_OS_MACOS
+    MacAppIntegration::destroyStatusBarItem();
+    MacAppIntegration::installReopenHandler({});
+#endif
     delete coordinator;
     coordinator = nullptr;
 

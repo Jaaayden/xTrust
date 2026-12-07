@@ -37,7 +37,7 @@ AuthInfoWindow::AuthInfoWindow(QWidget *parent)
         }
     );
 
-    connect(this, &QDialog::accepted, [&]() {
+    connect(this, &QDialog::accepted, this, [this]() {
         QListWidgetItem *selectedItem = ui->authInfoListWidget->currentItem();
         if (!selectedItem)
             return;
@@ -46,13 +46,43 @@ AuthInfoWindow::AuthInfoWindow(QWidget *parent)
                             selectedItem->data(Qt::UserRole + 2).toString());
     });
 
+    timeoutTimer_ = new QTimer(this);
+    timeoutTimer_->setSingleShot(true);
+
     proc_ = new QProcess(this);
-    connect(proc_, &QProcess::readyReadStandardOutput, this,
-            [this]() { stdoutBuf_ += proc_->readAllStandardOutput(); });
-    connect(proc_, &QProcess::readyReadStandardError, this,
-            [this]() { stdoutBuf_ += proc_->readAllStandardError(); });
+    static constexpr qsizetype MaxAuthInfoOutputBytes = 1024 * 1024;
+    connect(proc_, &QProcess::readyReadStandardOutput, this, [this]() {
+        const QByteArray chunk = proc_->readAllStandardOutput();
+        if (stdoutBuf_.size() < MaxAuthInfoOutputBytes)
+        {
+            stdoutBuf_.append(chunk.left(MaxAuthInfoOutputBytes - stdoutBuf_.size()));
+        }
+    });
+    connect(proc_, &QProcess::readyReadStandardError, this, [this]() {
+        const QByteArray chunk = proc_->readAllStandardError();
+        if (stdoutBuf_.size() < MaxAuthInfoOutputBytes)
+        {
+            stdoutBuf_.append(chunk.left(MaxAuthInfoOutputBytes - stdoutBuf_.size()));
+        }
+    });
+    connect(timeoutTimer_, &QTimer::timeout, this, [this]() {
+        if (proc_ != nullptr && proc_->state() != QProcess::NotRunning)
+        {
+            qWarning().noquote() << QStringLiteral("获取可用认证方式超时，正在终止探测进程");
+            proc_->disconnect(this);
+            proc_->kill();
+            proc_->waitForFinished(1000);
+            ui->label->setText("获取认证方式超时，请检查网络连接或服务器地址。");
+        }
+    });
     connect(proc_, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
             [this](int exitCode, QProcess::ExitStatus exitStatus) {
+                Q_UNUSED(exitCode);
+                Q_UNUSED(exitStatus);
+                if (timeoutTimer_ != nullptr)
+                {
+                    timeoutTimer_->stop();
+                }
                 QString output = ConsoleOutputDecoder::decode(stdoutBuf_);
                 qInfo().noquote() << "可用认证方式：\n" + output;
                 QJsonParseError jsonError;
@@ -90,6 +120,10 @@ AuthInfoWindow::AuthInfoWindow(QWidget *parent)
                 );
             });
     connect(proc_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (timeoutTimer_ != nullptr)
+        {
+            timeoutTimer_->stop();
+        }
         qWarning().noquote()
             << QString("获取可用认证方式失败：")
                    + QMetaEnum::fromType<QProcess::ProcessError>().valueToKey(error);
@@ -99,6 +133,23 @@ AuthInfoWindow::AuthInfoWindow(QWidget *parent)
 
 AuthInfoWindow::~AuthInfoWindow()
 {
+    if (timeoutTimer_ != nullptr)
+    {
+        timeoutTimer_->stop();
+    }
+    if (proc_ != nullptr)
+    {
+        proc_->disconnect(this);
+        if (proc_->state() != QProcess::NotRunning)
+        {
+            proc_->terminate();
+            if (!proc_->waitForFinished(500))
+            {
+                proc_->kill();
+                proc_->waitForFinished(500);
+            }
+        }
+    }
     delete ui;
 }
 
@@ -109,7 +160,16 @@ void AuthInfoWindow::fetchAuthInfo(const QString& serverAddress, int port)
     ui->authInfoListWidget->clear();
     ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(false);
     ui->label->setText("正在获取认证方式，请稍候...");
+    if (proc_->state() != QProcess::NotRunning)
+    {
+        proc_->kill();
+        proc_->waitForFinished(500);
+    }
     proc_->start(CoreExecutable::path(),
                  {"-protocol", "atrust", "-server", serverAddress, "-port", QString::number(port), "-auth-info"});
+    if (timeoutTimer_ != nullptr)
+    {
+        timeoutTimer_->start(15000);
+    }
     qInfo().noquote() << "正在获取可用认证的方式...";
 }

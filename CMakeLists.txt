@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.12)
 project(xTrust)
 
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -25,8 +29,6 @@ set(QT_COMPONENTS
     Gui
     Widgets
     Network
-    Svg
-    Core5Compat
 )
 if(NOT APPLE)
     list(APPEND QT_COMPONENTS WebEngineWidgets WebChannel)
@@ -117,7 +119,7 @@ elseif(APPLE)
         presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
         PROPERTIES COMPILE_FLAGS "-fobjc-arc"
     )
-    set(PLATFORM_LIBS "-framework WebKit" "-framework Cocoa")
+    set(PLATFORM_LIBS "-framework WebKit" "-framework Cocoa" "-framework UserNotifications")
 
     set(MACOSX_BUNDLE_ICON_FILE icon.icns)
     
@@ -156,12 +158,14 @@ target_link_libraries(${PROJECT_NAME}
         Qt::Gui
         Qt::Widgets
         Qt::Network
-        Qt::Svg
-        Qt::Core5Compat
         SingleApplication::SingleApplication
         ${PLATFORM_LIBS}
 )
-if(NOT APPLE)
+if(APPLE)
+    target_link_options(${PROJECT_NAME} PRIVATE
+        $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-Wl,-dead_strip>
+    )
+else()
     target_link_libraries(${PROJECT_NAME} Qt::WebEngineWidgets Qt::WebChannel)
 endif()
 
@@ -256,7 +260,7 @@ if(BUILD_TESTING)
         infrastructure/coreprocess/coreexecutable.cpp
     )
     target_include_directories(updatechecker_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(updatechecker_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Core5Compat)
+    target_link_libraries(updatechecker_test Qt::Core Qt::Gui Qt::Widgets Qt::Network)
     add_test(NAME updatechecker_test COMMAND updatechecker_test)
 
     add_executable(appupdater_test
@@ -266,7 +270,7 @@ if(BUILD_TESTING)
         infrastructure/coreprocess/coreexecutable.cpp
     )
     target_include_directories(appupdater_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(appupdater_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Concurrent Qt::Core5Compat)
+    target_link_libraries(appupdater_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Concurrent)
     add_test(NAME appupdater_test COMMAND appupdater_test)
 
     add_executable(settingsmigrator_test
@@ -328,7 +332,6 @@ if(BUILD_TESTING)
         Qt::Core
         Qt::Gui
         Qt::Widgets
-        Qt::Core5Compat
     )
     add_test(NAME configurationguidedialog_test COMMAND configurationguidedialog_test)
     set_tests_properties(configurationguidedialog_test PROPERTIES
@@ -371,7 +374,7 @@ if(BUILD_TESTING)
     target_include_directories(authdialogcoordinator_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(authdialogcoordinator_test Qt::Core Qt::Gui Qt::Widgets)
     if(APPLE)
-        target_link_libraries(authdialogcoordinator_test "-framework WebKit" "-framework Cocoa")
+        target_link_libraries(authdialogcoordinator_test "-framework WebKit" "-framework Cocoa" "-framework UserNotifications")
     else()
         target_link_libraries(authdialogcoordinator_test Qt::WebEngineWidgets Qt::WebChannel)
     endif()
@@ -417,9 +420,9 @@ if(BUILD_TESTING)
     endif()
     add_executable(settingwindow_test ${SETTINGWINDOW_TEST_SOURCES})
     target_include_directories(settingwindow_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(settingwindow_test Qt::Core Qt::Gui Qt::Widgets Qt::Network Qt::Core5Compat)
+    target_link_libraries(settingwindow_test Qt::Core Qt::Gui Qt::Widgets Qt::Network)
     if(APPLE)
-        target_link_libraries(settingwindow_test "-framework Cocoa")
+        target_link_libraries(settingwindow_test "-framework Cocoa" "-framework UserNotifications")
     endif()
     add_test(NAME settingwindow_test COMMAND settingwindow_test)
     set_tests_properties(settingwindow_test PROPERTIES

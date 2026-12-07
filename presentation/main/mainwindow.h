@@ -22,6 +22,7 @@ namespace Ui
     class MainWindow;
 }
 
+class QActionGroup;
 class ApplicationLogFile;
 class ConnectionUiController;
 class ProfileCardWidget;
@@ -93,6 +94,7 @@ private:
     void setupWindowMenu();
     void setupShortcutsAndMenus();
     void applyAppearancePreferences(bool preserveWindowFocus);
+    bool isTrayIconVisible() const;
     bool shouldKeepRunningInBackground() const;
     void closeActiveWindow();
     void triggerManualUpdateCheck();
@@ -133,6 +135,7 @@ private:
     QAction *minimizeWindowAction = nullptr;
     QAction *toggleTrayIconAction = nullptr;
     QAction *toggleDockIconAction = nullptr;
+    QActionGroup *profileSelectGroup = nullptr;
     QList<QAction *> profileSelectActions;
 
     ConnectionManager *connectionManager = nullptr;

@@ -36,6 +36,39 @@ rm -f zju-connect
 # Run macdeployqt
 macdeployqt "$APP_PATH"
 
+# Remove unused optional Qt plugins that bloat the bundle
+rm -f "$APP_PATH/Contents/PlugIns/imageformats/libqpdf.dylib"
+rm -f "$APP_PATH/Contents/PlugIns/imageformats/libqsvg.dylib"
+rm -f "$APP_PATH/Contents/PlugIns/iconengines/libqsvgicon.dylib"
+rm -f "$APP_PATH/Contents/PlugIns/networkinformation/libqglib.dylib"
+
+# Dynamically prune orphaned GLib helper dylibs if no remaining Mach-O binary references them
+for orphan in libgio-2.0.0.dylib libgobject-2.0.0.dylib libgmodule-2.0.0.dylib libgthread-2.0.0.dylib; do
+    orphan_path="$APP_PATH/Contents/Frameworks/$orphan"
+    if [ ! -f "$orphan_path" ]; then
+        continue
+    fi
+    referenced=0
+    while IFS= read -r -d '' macho; do
+        case "$(basename "$macho")" in
+            libgio-2.0.0.dylib|libgobject-2.0.0.dylib|libgmodule-2.0.0.dylib|libgthread-2.0.0.dylib)
+                continue
+                ;;
+        esac
+        file_output="$(file "$macho")"
+        if [[ "$file_output" != *"Mach-O"* ]]; then
+            continue
+        fi
+        if otool -L "$macho" 2>/dev/null | grep -q "$orphan"; then
+            referenced=1
+            break
+        fi
+    done < <(find "$APP_PATH/Contents/MacOS" "$APP_PATH/Contents/PlugIns" "$APP_PATH/Contents/Frameworks" -type f -print0 2>/dev/null)
+    if [ "$referenced" -eq 0 ]; then
+        rm -f "$orphan_path"
+    fi
+done
+
 # Reduce bundle size by stripping unused slices from universal Mach-O binaries.
 while IFS= read -r -d '' binary; do
     file_output="$(file "$binary")"
@@ -90,7 +123,8 @@ while IFS= read -r -d '' macho; do
     fi
 done < <(find "$APP_PATH/Contents/Frameworks" "$APP_PATH/Contents/PlugIns" -type f -print0 2>/dev/null)
 
-# Refresh ad-hoc signature on main binary after rpath/lipo adjustments
+# Strip local symbols and refresh ad-hoc signature on main binary after rpath/lipo adjustments
+strip -x "$MAIN_BIN" >/dev/null 2>&1 || true
 codesign --force --sign - "$MAIN_BIN" >/dev/null 2>&1 || true
 
 # macdeployqt has a bug that it doesn't copy the Qt translations to the bundle

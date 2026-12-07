@@ -3,6 +3,9 @@
 
 #include <functional>
 
+class QMenu;
+class QString;
+
 namespace MacAppIntegration
 {
 /**
@@ -19,6 +22,40 @@ void activateApplication();
  * @brief Intercepts macOS application reopen events so Qt restores hidden windows cleanly.
  */
 void installReopenHandler(std::function<void()> onReopen);
+
+/**
+ * @brief Registers a native NSStatusItem where left-click opens the menu and right-click runs onRightClick.
+ */
+void setupStatusBarItem(
+    QMenu *menu,
+    std::function<void()> onBeforeShowMenu,
+    std::function<void()> onRightClick
+);
+
+/**
+ * @brief Shows or hides the native macOS menu bar item while preserving its bar position.
+ */
+void setStatusBarItemVisible(bool visible);
+
+/**
+ * @brief Returns whether the native macOS menu bar item is currently visible.
+ */
+bool isStatusBarItemVisible();
+
+/**
+ * @brief Updates the native macOS menu bar item tooltip text.
+ */
+void setStatusBarItemTooltip(const QString &tooltip);
+
+/**
+ * @brief Removes the native macOS menu bar item and releases associated callbacks.
+ */
+void destroyStatusBarItem();
+
+/**
+ * @brief Posts a native macOS user notification when running inside a bundled app.
+ */
+void showNotification(const QString &title, const QString &body);
 }
 
 #endif // MACAPPINTEGRATION_H

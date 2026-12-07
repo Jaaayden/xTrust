@@ -1,3 +1,4 @@
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QComboBox>
 #include <QDebug>
@@ -5,8 +6,10 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 
 #include "application/defaultsettings.h"
 #include "infrastructure/settings/profilemanager.h"
@@ -73,15 +76,80 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
 
     auto *keepAliveSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("keepAliveSwitch"));
     auto *keepAliveUrlEdit = window->findChild<QLineEdit *>(QStringLiteral("keepAliveUrlLineEdit"));
+    auto *multiLineSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("multiLineSwitch"));
+    auto *bestNodesSpinBox = window->findChild<QSpinBox *>(QStringLiteral("updateBestNodesIntervalSpinBox"));
+    auto *authTypeComboBox = window->findChild<QComboBox *>(QStringLiteral("authTypeComboBox"));
+    auto *serverPortSpinBox = window->findChild<QSpinBox *>(QStringLiteral("serverPortSpinBox"));
     auto *autoReconnectSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("autoReconnectSwitch"));
     auto *ssoAutoLoginSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("ssoAutoLoginSwitch"));
     auto *showTraySwitch = window->findChild<ToggleSwitch *>(QStringLiteral("showTrayIconSwitch"));
     auto *applyButton = window->findChild<QPushButton *>(QStringLiteral("applyButton"));
 
-    if (!keepAliveSwitch || !keepAliveUrlEdit || !autoReconnectSwitch || !ssoAutoLoginSwitch
+    if (!keepAliveSwitch || !keepAliveUrlEdit || !multiLineSwitch || !bestNodesSpinBox
+        || !authTypeComboBox || !serverPortSpinBox || !autoReconnectSwitch || !ssoAutoLoginSwitch
         || !showTraySwitch || !applyButton)
     {
         qCritical() << "Missing expected SettingWindow controls";
+        delete window;
+        return false;
+    }
+
+    const QList<QSpinBox *> spinBoxes = window->findChildren<QSpinBox *>();
+    if (spinBoxes.size() != 6)
+    {
+        qCritical() << "Expected 6 QSpinBox controls, got:" << spinBoxes.size();
+        delete window;
+        return false;
+    }
+    for (QSpinBox *spinBox : spinBoxes)
+    {
+        if (spinBox->buttonSymbols() != QAbstractSpinBox::NoButtons)
+        {
+            qCritical() << "SpinBox still has arrow buttons:" << spinBox->objectName();
+            delete window;
+            return false;
+        }
+    }
+
+    if (bestNodesSpinBox->isEnabled())
+    {
+        qCritical() << "updateBestNodesIntervalSpinBox should be disabled when MultiLine is false";
+        delete window;
+        return false;
+    }
+    multiLineSwitch->setChecked(true);
+    if (!bestNodesSpinBox->isEnabled())
+    {
+        qCritical() << "updateBestNodesIntervalSpinBox should enable when multiLineSwitch is checked";
+        delete window;
+        return false;
+    }
+    multiLineSwitch->setChecked(false);
+
+    const int portBeforeWheel = serverPortSpinBox->value();
+    QWheelEvent spinWheel(
+        QPointF(10, 10),
+        QPointF(10, 10),
+        QPoint(0, 120),
+        QPoint(0, 120),
+        Qt::NoButton,
+        Qt::NoModifier,
+        Qt::ScrollUpdate,
+        false
+    );
+    QApplication::sendEvent(serverPortSpinBox, &spinWheel);
+    if (serverPortSpinBox->value() != portBeforeWheel)
+    {
+        qCritical() << "Wheel event accidentally altered QSpinBox value";
+        delete window;
+        return false;
+    }
+
+    const int authIndexBeforeWheel = authTypeComboBox->currentIndex();
+    QApplication::sendEvent(authTypeComboBox, &spinWheel);
+    if (authTypeComboBox->currentIndex() != authIndexBeforeWheel)
+    {
+        qCritical() << "Wheel event accidentally altered QComboBox value";
         delete window;
         return false;
     }

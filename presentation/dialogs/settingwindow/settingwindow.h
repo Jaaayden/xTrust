@@ -3,6 +3,7 @@
 
 #include <QDialog>
 #include <QList>
+#include <QPointer>
 #include <QSettings>
 
 class AuthInfoWindow;
@@ -59,9 +60,10 @@ private:
     QSettings *settings = nullptr;
     QString profileId;
     bool hasProfileSettings = false;
+    QObject *wheelFilter = nullptr;
 
-    ExtraSettingWindow *extraSettingWindow = nullptr;
-    AuthInfoWindow *authInfoWindow = nullptr;
+    QPointer<ExtraSettingWindow> extraSettingWindow;
+    QPointer<AuthInfoWindow> authInfoWindow;
 
     QList<QPushButton *> segmentButtons;
     QStackedWidget *pageStack = nullptr;

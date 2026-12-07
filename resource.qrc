@@ -1,6 +1,10 @@
 <RCC>
     <qresource>
         <file>resource/icon.png</file>
+        <file>resource/chevron-down-light.png</file>
+        <file>resource/chevron-down-light@2x.png</file>
+        <file>resource/chevron-down-dark.png</file>
+        <file>resource/chevron-down-dark@2x.png</file>
         <file>resource/mainwindow.qss</file>
         <file>resource/mainwindow-light.qss</file>
         <file>resource/mainwindow-dark.qss</file>

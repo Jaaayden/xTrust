@@ -19,12 +19,14 @@ QString CoreExecutable::version(QObject *parent)
 {
     QProcess process(parent);
     process.start(path(), {"-version"});
-    if (!process.waitForStarted())
+    if (!process.waitForStarted(3000))
     {
         throw std::runtime_error("核心无法启动");
     }
-    if (!process.waitForFinished())
+    if (!process.waitForFinished(3000))
     {
+        process.kill();
+        process.waitForFinished(1000);
         throw std::runtime_error("核心运行超时");
     }
 

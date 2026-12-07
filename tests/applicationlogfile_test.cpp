@@ -48,6 +48,54 @@ bool writesApplicationLogEntries()
     }
     return true;
 }
+
+bool appendsAcrossRestartsAndRotatesBySize()
+{
+    QTemporaryDir temporaryDirectory;
+    if (!temporaryDirectory.isValid())
+    {
+        qCritical() << "Unable to create temporary directory";
+        return false;
+    }
+
+    const QString logPath = temporaryDirectory.filePath("rotated.log");
+    {
+        ApplicationLogFile firstRun(logPath, nullptr, 1024);
+        firstRun.appendEntry("[INFO] first run marker");
+    }
+    {
+        ApplicationLogFile secondRun(logPath, nullptr, 1024);
+        secondRun.appendEntry("[INFO] second run marker");
+        for (int i = 0; i < 15; ++i)
+        {
+            secondRun.appendEntry(QStringLiteral("[CORE] line %1 %2").arg(i).arg(QString(64, 'x')));
+        }
+    }
+
+    QFile rotated(logPath + QStringLiteral(".1"));
+    QFile active(logPath);
+    if (!rotated.exists() || !rotated.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        qCritical() << "Expected rotated log file .1 to exist";
+        return false;
+    }
+    if (!active.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        qCritical() << "Unable to read active rotated log";
+        return false;
+    }
+
+    const QString rotatedContents = QString::fromUtf8(rotated.readAll());
+    const QString activeContents = QString::fromUtf8(active.readAll());
+    if (!rotatedContents.contains("[INFO] first run marker")
+        || !rotatedContents.contains("[INFO] second run marker")
+        || !activeContents.contains("=== Log rotated at "))
+    {
+        qCritical().noquote() << "Rotation validation failed";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -55,5 +103,5 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("LogFileTest");
     QCoreApplication::setApplicationVersion("1.0");
-    return writesApplicationLogEntries() ? 0 : 1;
+    return (writesApplicationLogEntries() && appendsAcrossRestartsAndRotatesBySize()) ? 0 : 1;
 }

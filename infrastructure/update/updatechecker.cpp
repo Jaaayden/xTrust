@@ -168,19 +168,29 @@ void UpdateChecker::check()
     }
     emit versionInfoChanged(versions);
 
-    uiNetworkManager->get(QNetworkRequest(
-        QUrl(
-            "https://api.github.com/repos/" +
-            ApplicationConstants::RepositoryName +
-            "/releases/latest"
-        )
+    auto createApiRequest = [](const QString &urlString) -> QNetworkRequest
+    {
+        QNetworkRequest request{QUrl(urlString)};
+        request.setTransferTimeout(15000);
+        const QString version = QCoreApplication::applicationVersion().isEmpty()
+            ? QStringLiteral("dev")
+            : QCoreApplication::applicationVersion();
+        request.setHeader(
+            QNetworkRequest::UserAgentHeader,
+            QStringLiteral("xTrust/%1").arg(version)
+        );
+        return request;
+    };
+
+    uiNetworkManager->get(createApiRequest(
+        "https://api.github.com/repos/" +
+        ApplicationConstants::RepositoryName +
+        "/releases/latest"
     ));
-    coreNetworkManager->get(QNetworkRequest(
-        QUrl(
-            "https://api.github.com/repos/" +
-            ApplicationConstants::CoreRepositoryName +
-            "/releases/latest"
-        )
+    coreNetworkManager->get(createApiRequest(
+        "https://api.github.com/repos/" +
+        ApplicationConstants::CoreRepositoryName +
+        "/releases/latest"
     ));
 }
 

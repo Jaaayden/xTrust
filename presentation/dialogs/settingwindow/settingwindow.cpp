@@ -1,8 +1,10 @@
 #include "presentation/dialogs/settingwindow/settingwindow.h"
 
+#include <QAbstractSpinBox>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFrame>
@@ -35,6 +37,44 @@
 
 namespace
 {
+constexpr int StandardFieldWidth = 260;
+constexpr int StandardSpinBoxWidth = 116;
+constexpr int InlineSpinBoxWidth = 96;
+
+class WheelIgnoreFilter : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        Q_UNUSED(watched);
+        if (event->type() == QEvent::Wheel)
+        {
+            event->ignore();
+            return true;
+        }
+        return false;
+    }
+};
+
+void configureSpinBox(QSpinBox *spinBox, int width, QObject *wheelFilter)
+{
+    if (spinBox == nullptr)
+    {
+        return;
+    }
+    spinBox->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    spinBox->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    spinBox->setFocusPolicy(Qt::StrongFocus);
+    spinBox->setFixedWidth(width);
+    if (wheelFilter != nullptr)
+    {
+        spinBox->installEventFilter(wheelFilter);
+    }
+}
+
 bool appendStyleSheet(const QString &path, QString &styleSheet)
 {
     QFile file(path);
@@ -94,7 +134,7 @@ QWidget *addCardRow(
     const QString &subtitle,
     QWidget *controlWidget,
     bool withTopDivider = true,
-    int controlMinWidth = 0
+    int controlFixedWidth = 0
 )
 {
     QWidget *card = cardLayout->parentWidget();
@@ -133,9 +173,9 @@ QWidget *addCardRow(
     if (controlWidget != nullptr)
     {
         controlWidget->setParent(rowWidget);
-        if (controlMinWidth > 0)
+        if (controlFixedWidth > 0)
         {
-            controlWidget->setMinimumWidth(controlMinWidth);
+            controlWidget->setFixedWidth(controlFixedWidth);
         }
         rowLayout->addWidget(controlWidget, 0, Qt::AlignVCenter | Qt::AlignRight);
     }
@@ -152,7 +192,7 @@ QWidget *makeSecretField(
 )
 {
     auto *container = new QWidget(parent);
-    container->setMinimumWidth(250);
+    container->setFixedWidth(StandardFieldWidth);
     auto *layout = new QHBoxLayout(container);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
@@ -236,9 +276,12 @@ SettingWindow::SettingWindow(
                ? displayName
                : (profileId.isEmpty() ? QStringLiteral("默认") : profileId));
     setWindowTitle(
-        hasProfileSettings ? (QStringLiteral("设置 - ") + effectiveTitle) : effectiveTitle
+        hasProfileSettings
+            ? QStringLiteral("偏好设置 — %1").arg(effectiveTitle)
+            : QStringLiteral("偏好设置")
     );
 
+    wheelFilter = new WheelIgnoreFilter(this);
     buildUi(effectiveTitle, sessionActive);
 
     QStyleHints *styleHints = QGuiApplication::styleHints();
@@ -326,7 +369,7 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
     auto *headerWidget = new QWidget(this);
     headerWidget->setObjectName(QStringLiteral("settingsHeaderWidget"));
     auto *headerLayout = new QVBoxLayout(headerWidget);
-    headerLayout->setContentsMargins(24, 18, 24, 14);
+    headerLayout->setContentsMargins(24, 14, 24, 12);
     headerLayout->setSpacing(4);
 
     auto *titleLabel = new QLabel(
@@ -576,6 +619,7 @@ QWidget *SettingWindow::createGeneralPage()
     reconnectTimeSpinBox->setRange(1, 86400);
     reconnectTimeSpinBox->setSuffix(QStringLiteral(" 秒"));
     reconnectTimeSpinBox->setEnabled(false);
+    configureSpinBox(reconnectTimeSpinBox, InlineSpinBoxWidth, wheelFilter);
     autoReconnectSwitch = new ToggleSwitch(reconnectControl);
     autoReconnectSwitch->setObjectName(QStringLiteral("autoReconnectSwitch"));
     connect(autoReconnectSwitch, &QAbstractButton::toggled,
@@ -591,14 +635,14 @@ QWidget *SettingWindow::createGeneralPage()
 
     systemProxyBypassLineEdit = new QLineEdit;
     systemProxyBypassLineEdit->setObjectName(QStringLiteral("systemProxyBypassLineEdit"));
-    systemProxyBypassLineEdit->setPlaceholderText(QStringLiteral("一般用半角分号 ; 分隔"));
+    systemProxyBypassLineEdit->setPlaceholderText(QStringLiteral("用半角分号 ; 分隔"));
     addCardRow(
         connectionLayout,
         QStringLiteral("系统代理排除地址"),
         QStringLiteral("不经过系统代理直连的域名或网段"),
         systemProxyBypassLineEdit,
         true,
-        240
+        StandardFieldWidth
     );
 
     // 3. Profile file management
@@ -738,11 +782,13 @@ QWidget *SettingWindow::createAuthPage()
     atrustSegmentButton = new QPushButton(QStringLiteral("aTrust"), protocolSegment);
     atrustSegmentButton->setProperty("role", QStringLiteral("inlineSegmentButton"));
     atrustSegmentButton->setCheckable(true);
+    atrustSegmentButton->setFocusPolicy(Qt::NoFocus);
     atrustSegmentButton->setCursor(Qt::PointingHandCursor);
 
     easyconnectSegmentButton = new QPushButton(QStringLiteral("EasyConnect"), protocolSegment);
     easyconnectSegmentButton->setProperty("role", QStringLiteral("inlineSegmentButton"));
     easyconnectSegmentButton->setCheckable(true);
+    easyconnectSegmentButton->setFocusPolicy(Qt::NoFocus);
     easyconnectSegmentButton->setCursor(Qt::PointingHandCursor);
 
     protocolGroup->addButton(atrustSegmentButton);
@@ -792,6 +838,8 @@ QWidget *SettingWindow::createAuthPage()
 
     authTypeComboBox = new QComboBox;
     authTypeComboBox->setObjectName(QStringLiteral("authTypeComboBox"));
+    authTypeComboBox->setFocusPolicy(Qt::StrongFocus);
+    authTypeComboBox->installEventFilter(wheelFilter);
     authTypeComboBox->addItem(QStringLiteral("密码认证"), QStringLiteral("psw"));
     authTypeComboBox->addItem(QStringLiteral("短信验证码"), QStringLiteral("smsCheckCode"));
     authTypeComboBox->addItem(QStringLiteral("CAS 单点登录"), QStringLiteral("cas"));
@@ -807,35 +855,34 @@ QWidget *SettingWindow::createAuthPage()
         QString(),
         authTypeComboBox,
         true,
-        220
+        StandardFieldWidth
     );
 
     loginDomainLineEdit = new QLineEdit;
     loginDomainLineEdit->setObjectName(QStringLiteral("loginDomainLineEdit"));
-    loginDomainLineEdit->setPlaceholderText(QStringLiteral("可自动获取，默认 local"));
+    loginDomainLineEdit->setPlaceholderText(QStringLiteral("留空或自动获取（默认 local）"));
     addCardRow(
         atrustLayout,
         QStringLiteral("登录域"),
         QStringLiteral("aTrust 服务端配置的认证域标识"),
         loginDomainLineEdit,
         true,
-        220
+        StandardFieldWidth
     );
 
     loginUrlLineEdit = new QLineEdit;
     loginUrlLineEdit->setObjectName(QStringLiteral("loginUrlLineEdit"));
-    loginUrlLineEdit->setPlaceholderText(QStringLiteral("CAS / OAuth2 认证入口地址，留空自动探测"));
+    loginUrlLineEdit->setPlaceholderText(QStringLiteral("留空自动探测"));
     addCardRow(
         atrustLayout,
         QStringLiteral("单点登录 URL"),
-        QString(),
+        QStringLiteral("CAS / OAuth2 单点登录入口地址"),
         loginUrlLineEdit,
         true,
-        250
+        StandardFieldWidth
     );
 
     auto *phoneWidget = new QWidget;
-    phoneWidget->setMinimumWidth(220);
     auto *phoneLayout = new QHBoxLayout(phoneWidget);
     phoneLayout->setContentsMargins(0, 0, 0, 0);
     phoneLayout->setSpacing(6);
@@ -854,11 +901,17 @@ QWidget *SettingWindow::createAuthPage()
         atrustLayout,
         QStringLiteral("短信验证手机号"),
         QStringLiteral("仅在选择「短信验证码」方式时启用"),
-        phoneWidget
+        phoneWidget,
+        true,
+        StandardFieldWidth
     );
 
     connect(authSelectPushButton, &QPushButton::clicked, this, [this]()
     {
+        if (authInfoWindow != nullptr)
+        {
+            authInfoWindow->close();
+        }
         authInfoWindow = new AuthInfoWindow(this);
         connect(authInfoWindow, &AuthInfoWindow::finishAuthInfo, this,
                 [this](const QString &authType, const QString &loginDomain, const QString &loginUrl)
@@ -903,7 +956,7 @@ QWidget *SettingWindow::createAuthPage()
         QString(),
         usernameLineEdit,
         false,
-        250
+        StandardFieldWidth
     );
 
     QWidget *passwordField = makeSecretField(
@@ -918,11 +971,16 @@ QWidget *SettingWindow::createAuthPage()
     QWidget *totpField = makeSecretField(
         totpSecretLineEdit,
         totpRevealButton,
-        QStringLiteral("Base32 TOTP 密钥（留空则手动输入）"),
+        QStringLiteral("Base32 密钥（留空手动输入）"),
         scroll
     );
     totpSecretLineEdit->setObjectName(QStringLiteral("totpSecretLineEdit"));
-    addCardRow(credentialLayout, QStringLiteral("TOTP 动态密钥"), QString(), totpField);
+    addCardRow(
+        credentialLayout,
+        QStringLiteral("TOTP 动态密钥"),
+        QStringLiteral("填写后登录时自动生成动态验证码"),
+        totpField
+    );
 
     credentialsAsArgumentsSwitch = new ToggleSwitch;
     credentialsAsArgumentsSwitch->setObjectName(QStringLiteral("credentialsAsArgumentsSwitch"));
@@ -971,7 +1029,6 @@ QWidget *SettingWindow::createAuthPage()
     );
 
     auto *certBrowseWidget = new QWidget;
-    certBrowseWidget->setMinimumWidth(250);
     auto *certBrowseLayout = new QHBoxLayout(certBrowseWidget);
     certBrowseLayout->setContentsMargins(0, 0, 0, 0);
     certBrowseLayout->setSpacing(6);
@@ -994,7 +1051,7 @@ QWidget *SettingWindow::createAuthPage()
             certFileLineEdit->setText(filename);
         }
     });
-    addCardRow(certLayout, QStringLiteral("证书文件"), QString(), certBrowseWidget, false);
+    addCardRow(certLayout, QStringLiteral("证书文件"), QString(), certBrowseWidget, false, StandardFieldWidth);
 
     QWidget *certPasswordField = makeSecretField(
         certPasswordLineEdit,
@@ -1027,13 +1084,14 @@ QWidget *SettingWindow::createNetworkPage()
         QStringLiteral("VPN 网关域名或 IP 地址"),
         serverAddressLineEdit,
         false,
-        240
+        StandardFieldWidth
     );
 
     serverPortSpinBox = new QSpinBox;
     serverPortSpinBox->setObjectName(QStringLiteral("serverPortSpinBox"));
     serverPortSpinBox->setRange(1, 65535);
-    addCardRow(serverLayout, QStringLiteral("服务器端口"), QString(), serverPortSpinBox, true, 120);
+    configureSpinBox(serverPortSpinBox, StandardSpinBoxWidth, wheelFilter);
+    addCardRow(serverLayout, QStringLiteral("服务器端口"), QString(), serverPortSpinBox);
 
     dnsAutoSwitch = new ToggleSwitch;
     dnsAutoSwitch->setObjectName(QStringLiteral("dnsAutoSwitch"));
@@ -1048,35 +1106,43 @@ QWidget *SettingWindow::createNetworkPage()
     dnsLineEdit->setObjectName(QStringLiteral("dnsLineEdit"));
     dnsLineEdit->setPlaceholderText(QStringLiteral("自动获取时无需填写"));
     connect(dnsAutoSwitch, &QAbstractButton::toggled, dnsLineEdit, &QWidget::setDisabled);
-    addCardRow(serverLayout, QStringLiteral("主 DNS"), QString(), dnsLineEdit, true, 220);
+    addCardRow(serverLayout, QStringLiteral("主 DNS"), QString(), dnsLineEdit, true, StandardFieldWidth);
 
     secondaryDnsLineEdit = new QLineEdit;
     secondaryDnsLineEdit->setObjectName(QStringLiteral("secondaryDnsLineEdit"));
-    secondaryDnsLineEdit->setPlaceholderText(QStringLiteral("如 1.1.1.1 或留空"));
-    addCardRow(serverLayout, QStringLiteral("备用 DNS"), QString(), secondaryDnsLineEdit, true, 220);
+    secondaryDnsLineEdit->setPlaceholderText(QStringLiteral("如 1.1.1.1（留空）"));
+    addCardRow(serverLayout, QStringLiteral("备用 DNS"), QString(), secondaryDnsLineEdit, true, StandardFieldWidth);
 
     localDnsServerLineEdit = new QLineEdit;
     localDnsServerLineEdit->setObjectName(QStringLiteral("localDnsServerLineEdit"));
-    localDnsServerLineEdit->setPlaceholderText(QStringLiteral("解析 VPN 网关域名的本地 DNS，留空自动"));
+    localDnsServerLineEdit->setPlaceholderText(QStringLiteral("留空自动"));
     addCardRow(
         serverLayout,
         QStringLiteral("本地 DNS 服务器"),
-        QString(),
+        QStringLiteral("用于解析 VPN 网关域名的本地 DNS"),
         localDnsServerLineEdit,
         true,
-        240
+        StandardFieldWidth
     );
 
     dnsServerBindLineEdit = new QLineEdit;
     dnsServerBindLineEdit->setObjectName(QStringLiteral("dnsServerBindLineEdit"));
-    dnsServerBindLineEdit->setPlaceholderText(QStringLiteral("如 127.0.0.1:5353，留空不启用"));
-    addCardRow(serverLayout, QStringLiteral("本地 DNS 监听地址"), QString(), dnsServerBindLineEdit, true, 240);
+    dnsServerBindLineEdit->setPlaceholderText(QStringLiteral("如 127.0.0.1:5353"));
+    addCardRow(
+        serverLayout,
+        QStringLiteral("本地 DNS 监听地址"),
+        QStringLiteral("本地暴露 VPN DNS 查询端口，留空不启用"),
+        dnsServerBindLineEdit,
+        true,
+        StandardFieldWidth
+    );
 
     dnsTTLSpinBox = new QSpinBox;
     dnsTTLSpinBox->setObjectName(QStringLiteral("dnsTTLSpinBox"));
     dnsTTLSpinBox->setRange(0, 86400);
     dnsTTLSpinBox->setSuffix(QStringLiteral(" 秒"));
-    addCardRow(serverLayout, QStringLiteral("DNS 缓存 TTL"), QString(), dnsTTLSpinBox, true, 120);
+    configureSpinBox(dnsTTLSpinBox, StandardSpinBoxWidth, wheelFilter);
+    addCardRow(serverLayout, QStringLiteral("DNS 缓存 TTL"), QString(), dnsTTLSpinBox);
 
     // 2. Local Proxy & KeepAlive
     QVBoxLayout *proxyLayout = nullptr;
@@ -1085,19 +1151,20 @@ QWidget *SettingWindow::createNetworkPage()
     socks5PortSpinBox = new QSpinBox;
     socks5PortSpinBox->setObjectName(QStringLiteral("socks5PortSpinBox"));
     socks5PortSpinBox->setRange(0, 65535);
+    configureSpinBox(socks5PortSpinBox, StandardSpinBoxWidth, wheelFilter);
     addCardRow(
         proxyLayout,
         QStringLiteral("SOCKS5 代理端口"),
         QStringLiteral("内置虚拟测活域名 http://xtrust.health.invalid/，可供 Surge 等工具 0 流量测活"),
         socks5PortSpinBox,
-        false,
-        120
+        false
     );
 
     httpPortSpinBox = new QSpinBox;
     httpPortSpinBox->setObjectName(QStringLiteral("httpPortSpinBox"));
     httpPortSpinBox->setRange(0, 65535);
-    addCardRow(proxyLayout, QStringLiteral("HTTP 代理端口"), QString(), httpPortSpinBox, true, 120);
+    configureSpinBox(httpPortSpinBox, StandardSpinBoxWidth, wheelFilter);
+    addCardRow(proxyLayout, QStringLiteral("HTTP 代理端口"), QString(), httpPortSpinBox);
 
     outsideAccessSwitch = new ToggleSwitch;
     outsideAccessSwitch->setObjectName(QStringLiteral("outsideAccessSwitch"));
@@ -1119,7 +1186,7 @@ QWidget *SettingWindow::createNetworkPage()
 
     keepAliveUrlLineEdit = new QLineEdit;
     keepAliveUrlLineEdit->setObjectName(QStringLiteral("keepAliveUrlLineEdit"));
-    keepAliveUrlLineEdit->setPlaceholderText(QStringLiteral("需先开启「定时保活」，留空默认保活"));
+    keepAliveUrlLineEdit->setPlaceholderText(QStringLiteral("留空使用默认保活"));
     keepAliveUrlLineEdit->setToolTip(
         QStringLiteral("填写校园内网轻量可达地址（如 http://10.x.x.x:port/），请勿填 xtrust.health.invalid")
     );
@@ -1128,10 +1195,10 @@ QWidget *SettingWindow::createNetworkPage()
     addCardRow(
         proxyLayout,
         QStringLiteral("定时保活 URL"),
-        QStringLiteral("建议填校内轻量可达地址；请勿填写虚拟测活域名"),
+        QStringLiteral("建议填写校内轻量可达地址，请勿填写虚拟测活域名"),
         keepAliveUrlLineEdit,
         true,
-        240
+        StandardFieldWidth
     );
 
     multiLineSwitch = new ToggleSwitch;
@@ -1147,29 +1214,51 @@ QWidget *SettingWindow::createNetworkPage()
     updateBestNodesIntervalSpinBox->setObjectName(QStringLiteral("updateBestNodesIntervalSpinBox"));
     updateBestNodesIntervalSpinBox->setRange(0, 2147483647);
     updateBestNodesIntervalSpinBox->setSuffix(QStringLiteral(" 秒"));
+    configureSpinBox(updateBestNodesIntervalSpinBox, StandardSpinBoxWidth, wheelFilter);
+    connect(multiLineSwitch, &QAbstractButton::toggled,
+            updateBestNodesIntervalSpinBox, &QWidget::setEnabled);
     addCardRow(
         proxyLayout,
         QStringLiteral("最佳节点测速间隔"),
         QString(),
-        updateBestNodesIntervalSpinBox,
-        true,
-        120
+        updateBestNodesIntervalSpinBox
     );
 
     shadowsocksUrlLineEdit = new QLineEdit;
     shadowsocksUrlLineEdit->setObjectName(QStringLiteral("shadowsocksUrlLineEdit"));
-    shadowsocksUrlLineEdit->setPlaceholderText(QStringLiteral("ss://... 留空不启用"));
-    addCardRow(proxyLayout, QStringLiteral("Shadowsocks URL"), QString(), shadowsocksUrlLineEdit, true, 240);
+    shadowsocksUrlLineEdit->setPlaceholderText(QStringLiteral("ss://...（留空不启用）"));
+    addCardRow(
+        proxyLayout,
+        QStringLiteral("Shadowsocks URL"),
+        QStringLiteral("通过内置 Shadowsocks 转发流量"),
+        shadowsocksUrlLineEdit,
+        true,
+        StandardFieldWidth
+    );
 
     dialDirectProxyLineEdit = new QLineEdit;
     dialDirectProxyLineEdit->setObjectName(QStringLiteral("dialDirectProxyLineEdit"));
-    dialDirectProxyLineEdit->setPlaceholderText(QStringLiteral("直连走前置代理：socks://... 或 http://..."));
-    addCardRow(proxyLayout, QStringLiteral("直连前置代理"), QString(), dialDirectProxyLineEdit, true, 240);
+    dialDirectProxyLineEdit->setPlaceholderText(QStringLiteral("socks://... 或 http://..."));
+    addCardRow(
+        proxyLayout,
+        QStringLiteral("直连前置代理"),
+        QStringLiteral("直连流量转发至前置代理"),
+        dialDirectProxyLineEdit,
+        true,
+        StandardFieldWidth
+    );
 
     bindInterfaceLineEdit = new QLineEdit;
     bindInterfaceLineEdit->setObjectName(QStringLiteral("bindInterfaceLineEdit"));
-    bindInterfaceLineEdit->setPlaceholderText(QStringLiteral("留空自动选择物理网口"));
-    addCardRow(proxyLayout, QStringLiteral("绑定网络接口"), QString(), bindInterfaceLineEdit, true, 220);
+    bindInterfaceLineEdit->setPlaceholderText(QStringLiteral("留空自动选择"));
+    addCardRow(
+        proxyLayout,
+        QStringLiteral("绑定网络接口"),
+        QStringLiteral("指定底层出口物理网卡"),
+        bindInterfaceLineEdit,
+        true,
+        StandardFieldWidth
+    );
 
     autoDetectInterfaceSwitch = new ToggleSwitch;
     autoDetectInterfaceSwitch->setObjectName(QStringLiteral("autoDetectInterfaceSwitch"));
@@ -1255,6 +1344,10 @@ QWidget *SettingWindow::createNetworkPage()
     portForwardingPushButton = makeSecondaryButton(QStringLiteral("配置..."));
     connect(portForwardingPushButton, &QPushButton::clicked, this, [this]()
     {
+        if (extraSettingWindow != nullptr)
+        {
+            extraSettingWindow->close();
+        }
         extraSettingWindow = new ExtraSettingWindow(this);
         extraSettingWindow->setup(
             tcpPortForwarding,
@@ -1612,10 +1705,12 @@ void SettingWindow::loadSettings()
     keepAliveUrlLineEdit->setText(settings->value("ZJUConnect/KeepAliveURL", "").toString());
     keepAliveUrlLineEdit->setEnabled(keepAliveEnabled);
 
-    multiLineSwitch->setChecked(settings->value("ZJUConnect/MultiLine").toBool());
+    const bool multiLineEnabled = settings->value("ZJUConnect/MultiLine").toBool();
+    multiLineSwitch->setChecked(multiLineEnabled);
     updateBestNodesIntervalSpinBox->setValue(
         settings->value("ZJUConnect/UpdateBestNodesInterval", 300).toInt()
     );
+    updateBestNodesIntervalSpinBox->setEnabled(multiLineEnabled);
     shadowsocksUrlLineEdit->setText(settings->value("ZJUConnect/ShadowsocksURL").toString());
     dialDirectProxyLineEdit->setText(settings->value("ZJUConnect/DialDirectProxy").toString());
     bindInterfaceLineEdit->setText(settings->value("ZJUConnect/BindInterface", "").toString());

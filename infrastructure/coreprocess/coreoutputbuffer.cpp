@@ -1,5 +1,10 @@
 #include "coreoutputbuffer.h"
 
+namespace
+{
+constexpr qsizetype MaxPendingLineBytes = 256 * 1024;
+}
+
 QList<QByteArray> CoreOutputBuffer::append(const QByteArray &data)
 {
     buffer.append(data);
@@ -22,6 +27,11 @@ QList<QByteArray> CoreOutputBuffer::append(const QByteArray &data)
     if (lineStart > 0)
     {
         buffer.remove(0, lineStart);
+    }
+    if (buffer.size() > MaxPendingLineBytes)
+    {
+        lines.append(buffer);
+        buffer.clear();
     }
     return lines;
 }

@@ -40,11 +40,11 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
-          modules: 'qt5compat qtpositioning qtserialport qtwebchannel qtwebengine'
+          modules: 'qtpositioning qtserialport qtwebchannel qtwebengine'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-linux_gcc_64'
 
-      - name: Configure tests
+      - name: Configure
         run: |
           cmake -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -S . -B build
 
@@ -70,7 +70,7 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          modules: 'qt5compat qtpositioning qtwebchannel qtwebengine'
+          modules: 'qtpositioning qtwebchannel qtwebengine'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-win64_msvc2022_64'
 
@@ -117,7 +117,7 @@ jobs:
           host: 'windows_arm64'
           target: 'desktop'
           arch: 'win64_msvc2022_arm64'
-          modules: 'qt5compat qtpositioning qtwebchannel qtwebengine'
+          modules: 'qtpositioning qtwebchannel qtwebengine'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-win64_msvc2022_arm64'
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git'  # workaround for Qt6 WebEngine on Windows ARM64
@@ -165,7 +165,6 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
-          modules: 'qt5compat'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-macos_clang_x64'
 
@@ -176,10 +175,10 @@ jobs:
         run: |
           mkdir build
           if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
           else
             VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
           fi
 
       - name: Build
@@ -284,7 +283,6 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
-          modules: 'qt5compat'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-macos_clang_arm64'
 
@@ -295,10 +293,10 @@ jobs:
         run: |
           mkdir build
           if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
           else
             VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
           fi
 
       - name: Build
@@ -403,7 +401,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
-          modules: 'qt5compat qtpositioning qtserialport qtwebchannel qtwebengine'
+          modules: 'qtpositioning qtserialport qtwebchannel qtwebengine'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-linux_gcc_64'
 
@@ -414,10 +412,10 @@ jobs:
         run: |
           mkdir build
           if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -S . -B build
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -S . -B build
           else
             VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -S . -B build
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -S . -B build
           fi
 
       - name: Build
@@ -454,7 +452,7 @@ jobs:
           host: 'linux_arm64'
           target: 'desktop'
           arch: 'linux_gcc_arm64'
-          modules: 'qt5compat qtpositioning qtserialport qtwebchannel qtwebengine'
+          modules: 'qtpositioning qtserialport qtwebchannel qtwebengine'
           cache: 'true'
           cache-key-prefix: 'install-qt-action-linux_arm64'
 
@@ -465,10 +463,10 @@ jobs:
         run: |
           mkdir build
           if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -S . -B build
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -S . -B build
           else
             VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -S . -B build
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -S . -B build
           fi
 
       - name: Build

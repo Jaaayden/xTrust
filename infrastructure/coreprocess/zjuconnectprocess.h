@@ -2,6 +2,7 @@
 #define ZJUCONNECTPROCESS_H
 
 #include <QtCore>
+#include <memory>
 
 #include "application/coreprocess.h"
 #include "infrastructure/coreprocess/coreoutputbuffer.h"
@@ -32,7 +33,7 @@ private:
 
     QProcess *zjuConnectProcess;
 
-    QTemporaryDir *tempDir = nullptr;
+    std::unique_ptr<QTemporaryDir> tempDir;
     Socks5HealthProxy *socks5HealthProxy = nullptr;
 
     CoreOutputBuffer standardOutputBuffer;

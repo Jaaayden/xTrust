@@ -1,46 +1,77 @@
 #include "consoleoutputdecoder.h"
 
-#include <QTextCodec>
+#include <QStringDecoder>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace
+{
+bool tryDecodeCodePage(UINT codePage, const QByteArray &bytes, QString &out)
+{
+    if (bytes.isEmpty())
+    {
+        out.clear();
+        return true;
+    }
+
+    const int wideLength = MultiByteToWideChar(
+        codePage,
+        MB_ERR_INVALID_CHARS,
+        bytes.constData(),
+        static_cast<int>(bytes.size()),
+        nullptr,
+        0
+    );
+    if (wideLength <= 0)
+    {
+        return false;
+    }
+
+    QString decoded(wideLength, Qt::Uninitialized);
+    const int converted = MultiByteToWideChar(
+        codePage,
+        MB_ERR_INVALID_CHARS,
+        bytes.constData(),
+        static_cast<int>(bytes.size()),
+        reinterpret_cast<LPWSTR>(decoded.data()),
+        wideLength
+    );
+    if (converted <= 0)
+    {
+        return false;
+    }
+
+    out = decoded;
+    return true;
+}
+} // namespace
+#endif
 
 QString ConsoleOutputDecoder::decode(const QByteArray &bytes)
 {
-    static QString encoding;
-    if (encoding == "UTF-8")
+    if (bytes.isEmpty())
     {
-        return QTextCodec::codecForName("UTF-8")->toUnicode(bytes);
-    }
-    if (encoding == "GBK")
-    {
-        return QTextCodec::codecForName("GBK")->toUnicode(bytes);
-    }
-    if (encoding == "locale")
-    {
-        return QString::fromLocal8Bit(bytes);
+        return {};
     }
 
-    QTextCodec *utf8Codec = QTextCodec::codecForName("UTF-8");
-    const QString utf8 = utf8Codec->toUnicode(bytes);
-    const QByteArray utf8RoundTrip = utf8Codec->fromUnicode(utf8);
-
-    QTextCodec *gbkCodec = QTextCodec::codecForName("GBK");
-    const QString gbk = gbkCodec->toUnicode(bytes);
-    const QByteArray gbkRoundTrip = gbkCodec->fromUnicode(gbk);
-
-    if (utf8RoundTrip == bytes && gbkRoundTrip != bytes)
+    QStringDecoder utf8Decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+    const QString utf8Text = utf8Decoder(bytes);
+    if (!utf8Decoder.hasError())
     {
-        encoding = "UTF-8";
-        return utf8;
-    }
-    if (gbkRoundTrip == bytes && utf8RoundTrip != bytes)
-    {
-        encoding = "GBK";
-        return gbk;
-    }
-    if (gbkRoundTrip == bytes && utf8RoundTrip == bytes)
-    {
-        return utf8;
+        return utf8Text;
     }
 
-    encoding = "locale";
+#ifdef Q_OS_WIN
+    QString gbkText;
+    if (tryDecodeCodePage(936, bytes, gbkText))
+    {
+        return gbkText;
+    }
+#endif
+
     return QString::fromLocal8Bit(bytes);
 }
