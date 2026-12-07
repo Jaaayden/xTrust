@@ -4,14 +4,20 @@
 #import <UserNotifications/UserNotifications.h>
 #import <objc/runtime.h>
 
+#include <QApplication>
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QMenu>
 #include <QMetaObject>
+#include <QPoint>
 #include <QPointer>
 #include <QString>
 #include <QUuid>
 #include <QWidget>
 
+#include <cmath>
+#include <memory>
+#include <unordered_map>
 #include <utility>
 
 namespace
@@ -23,6 +29,61 @@ bool g_hasDesiredDockPolicy = false;
 bool g_desiredDockIconVisible = false;
 bool g_desiredActivateOnPolicy = false;
 bool g_launchObserverInstalled = false;
+
+struct UnifiedTitleBarState
+{
+    QPointer<QWidget> widget;
+    std::function<bool(const QPoint &)> isDraggableHeaderPoint;
+    id mouseDownMonitor = nil;
+};
+
+std::unordered_map<QWidget *, std::shared_ptr<UnifiedTitleBarState>> g_unifiedTitleBars;
+
+bool isOffscreenPlatform()
+{
+    return QGuiApplication::platformName().compare(
+        QStringLiteral("offscreen"),
+        Qt::CaseInsensitive
+    ) == 0;
+}
+
+bool isPointInNativeWindowControls(NSWindow *nsWindow, NSPoint windowPoint)
+{
+    if (nsWindow == nil)
+    {
+        return false;
+    }
+
+    NSView *themeFrame = nsWindow.contentView != nil ? [nsWindow.contentView superview] : nil;
+    if (themeFrame != nil)
+    {
+        NSView *hitView = [themeFrame hitTest:windowPoint];
+        if (hitView != nil && [hitView isKindOfClass:[NSControl class]])
+        {
+            return true;
+        }
+    }
+
+    const NSWindowButton buttons[] = {
+        NSWindowCloseButton,
+        NSWindowMiniaturizeButton,
+        NSWindowZoomButton
+    };
+    for (NSWindowButton buttonType : buttons)
+    {
+        NSButton *btn = [nsWindow standardWindowButton:buttonType];
+        if (btn != nil && !btn.hidden)
+        {
+            const NSRect buttonRect = [btn convertRect:btn.bounds toView:nil];
+            if (NSPointInRect(windowPoint, buttonRect))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
 
 void applyDesiredDockPolicy(bool allowActivateIfVisible)
 {
@@ -301,11 +362,14 @@ void setDockIconVisible(bool visible, bool activateApp)
     }
 }
 
-void configureUnifiedTitleBar(QWidget *window)
+void configureUnifiedTitleBar(
+    QWidget *window,
+    std::function<bool(const QPoint &)> isDraggableHeaderPoint
+)
 {
     @autoreleasepool
     {
-        if (window == nullptr)
+        if (window == nullptr || isOffscreenPlatform())
         {
             return;
         }
@@ -322,13 +386,169 @@ void configureUnifiedTitleBar(QWidget *window)
             return;
         }
 
-        nsWindow.styleMask |= NSWindowStyleMaskFullSizeContentView;
+        if ((nsWindow.styleMask & NSWindowStyleMaskFullSizeContentView) == 0)
+        {
+            nsWindow.styleMask |= NSWindowStyleMaskFullSizeContentView;
+        }
         nsWindow.titlebarAppearsTransparent = YES;
         nsWindow.titleVisibility = NSWindowTitleHidden;
+        nsWindow.movable = YES;
         if (@available(macOS 11.0, *))
         {
             nsWindow.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         }
+
+        auto &state = g_unifiedTitleBars[window];
+        if (!state)
+        {
+            state = std::make_shared<UnifiedTitleBarState>();
+            state->widget = window;
+        }
+        if (isDraggableHeaderPoint)
+        {
+            state->isDraggableHeaderPoint = std::move(isDraggableHeaderPoint);
+        }
+
+        if (state->mouseDownMonitor == nil)
+        {
+            std::weak_ptr<UnifiedTitleBarState> weakState = state;
+            state->mouseDownMonitor = [NSEvent
+                addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
+                                             handler:^NSEvent *(NSEvent *event) {
+                @autoreleasepool
+                {
+                    if (event == nil || event.type != NSEventTypeLeftMouseDown)
+                    {
+                        return event;
+                    }
+
+                    auto locked = weakState.lock();
+                    if (!locked)
+                    {
+                        return event;
+                    }
+
+                    QWidget *targetWidget = locked->widget.data();
+                    if (targetWidget == nullptr
+                        || !targetWidget->isVisible()
+                        || targetWidget->internalWinId() == 0
+                        || !locked->isDraggableHeaderPoint)
+                    {
+                        return event;
+                    }
+
+                    if (QApplication::activeModalWidget() != nullptr
+                        || QApplication::activePopupWidget() != nullptr)
+                    {
+                        return event;
+                    }
+
+                    NSView *contentView =
+                        (__bridge NSView *)reinterpret_cast<void *>(targetWidget->internalWinId());
+                    if (contentView == nil)
+                    {
+                        return event;
+                    }
+
+                    NSWindow *targetNsWindow = [contentView window];
+                    if (targetNsWindow == nil
+                        || event.window != targetNsWindow
+                        || targetNsWindow.attachedSheet != nil
+                        || (targetNsWindow.styleMask & NSWindowStyleMaskFullScreen) != 0)
+                    {
+                        return event;
+                    }
+
+                    const NSPoint windowPoint = event.locationInWindow;
+                    if (isPointInNativeWindowControls(targetNsWindow, windowPoint))
+                    {
+                        return event;
+                    }
+
+                    const NSPoint localPt = [contentView convertPoint:windowPoint fromView:nil];
+                    const CGFloat qtRawY = [contentView isFlipped]
+                        ? localPt.y
+                        : (NSHeight(contentView.bounds) - localPt.y);
+                    const int qtX = static_cast<int>(std::lround(localPt.x));
+                    const int qtY = static_cast<int>(std::lround(qtRawY));
+
+                    if (qtX < 5
+                        || qtY < 5
+                        || qtX > targetWidget->width() - 5
+                        || qtY >= targetWidget->height())
+                    {
+                        return event;
+                    }
+
+                    if (!locked->isDraggableHeaderPoint(QPoint(qtX, qtY)))
+                    {
+                        return event;
+                    }
+
+                    if (event.clickCount == 2)
+                    {
+                        NSString *action = [[NSUserDefaults standardUserDefaults]
+                            stringForKey:@"AppleActionOnDoubleClick"];
+                        if ([action isEqualToString:@"None"])
+                        {
+                            return nil;
+                        }
+                        if ([action isEqualToString:@"Minimize"])
+                        {
+                            if (g_hasDesiredDockPolicy && !g_desiredDockIconVisible)
+                            {
+                                targetWidget->hide();
+                            }
+                            else
+                            {
+                                [targetNsWindow performMiniaturize:nil];
+                            }
+                            return nil;
+                        }
+                        [targetNsWindow performZoom:nil];
+                        return nil;
+                    }
+
+                    if (event.clickCount == 1)
+                    {
+                        if ((event.modifierFlags & NSEventModifierFlagCommand) == 0)
+                        {
+                            if (![NSApp isActive])
+                            {
+                                [NSApp activateIgnoringOtherApps:YES];
+                            }
+                            [targetNsWindow makeKeyAndOrderFront:nil];
+                        }
+                        [targetNsWindow performWindowDragWithEvent:event];
+                        return nil;
+                    }
+
+                    return event;
+                }
+            }];
+        }
+    }
+}
+
+void removeUnifiedTitleBar(QWidget *window)
+{
+    @autoreleasepool
+    {
+        if (window == nullptr)
+        {
+            return;
+        }
+        const auto it = g_unifiedTitleBars.find(window);
+        if (it == g_unifiedTitleBars.end())
+        {
+            return;
+        }
+        if (it->second && it->second->mouseDownMonitor != nil)
+        {
+            [NSEvent removeMonitor:it->second->mouseDownMonitor];
+            it->second->mouseDownMonitor = nil;
+        }
+        g_unifiedTitleBars.erase(it);
     }
 }
 

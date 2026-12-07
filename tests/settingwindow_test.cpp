@@ -9,10 +9,13 @@
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextEdit>
+#include <QTimer>
 #include <QWheelEvent>
 
 #include "application/defaultsettings.h"
 #include "infrastructure/settings/profilemanager.h"
+#include "presentation/dialogs/extrasettingwindow/extrasettingwindow.h"
 #include "presentation/dialogs/settingwindow/settingwindow.h"
 #include "presentation/widgets/toggleswitch.h"
 
@@ -305,6 +308,128 @@ bool testDefaultSettingsHaveNoPresetServer()
     }
     return ok;
 }
+
+bool testEasyConnectCertSavesWithoutCredentialPromptAndTrimsFields()
+{
+    QTemporaryDir tempDir;
+    const QString iniPath = QDir(tempDir.path()).filePath(QStringLiteral("trim_and_cert.ini"));
+    QSettings settings(iniPath, QSettings::IniFormat);
+    DefaultSettings::reset(settings);
+    settings.setValue("VPN/Protocol", "easyconnect");
+    settings.setValue("VPN/ServerAddress", "vpn.example.com");
+    settings.setValue("VPN/ServerPort", 443);
+    settings.sync();
+
+    auto *window = new SettingWindow(nullptr, &settings, QStringLiteral("ec"), QStringLiteral("EC"), false);
+    window->show();
+    QApplication::processEvents();
+
+    auto *serverEdit = window->findChild<QLineEdit *>(QStringLiteral("serverAddressLineEdit"));
+    auto *loginDomainEdit = window->findChild<QLineEdit *>(QStringLiteral("loginDomainLineEdit"));
+    auto *usernameEdit = window->findChild<QLineEdit *>(QStringLiteral("usernameLineEdit"));
+    auto *dnsEdit = window->findChild<QLineEdit *>(QStringLiteral("dnsLineEdit"));
+    auto *certFileEdit = window->findChild<QLineEdit *>(QStringLiteral("certFileLineEdit"));
+    auto *applyButton = window->findChild<QPushButton *>(QStringLiteral("applyButton"));
+    if (!serverEdit || !loginDomainEdit || !usernameEdit || !dnsEdit || !certFileEdit || !applyButton)
+    {
+        qCritical() << "Missing SettingWindow fields in cert/trim test";
+        delete window;
+        return false;
+    }
+
+    serverEdit->setText(QStringLiteral("  vpn.trimmed.example  "));
+    loginDomainEdit->setText(QStringLiteral("  corp  "));
+    usernameEdit->setText(QStringLiteral("   "));
+    dnsEdit->setText(QStringLiteral("  10.0.0.2  "));
+    certFileEdit->setText(QStringLiteral("  /tmp/client.p12  "));
+
+    bool unexpectedModalShown = false;
+    QTimer modalGuard;
+    modalGuard.setInterval(50);
+    QObject::connect(&modalGuard, &QTimer::timeout, [&]()
+    {
+        if (QWidget *modal = QApplication::activeModalWidget())
+        {
+            unexpectedModalShown = true;
+            modal->close();
+        }
+    });
+    modalGuard.start();
+
+    applyButton->click();
+    QApplication::processEvents();
+    modalGuard.stop();
+
+    if (unexpectedModalShown)
+    {
+        qCritical() << "EasyConnect certificate mode should not trigger empty-credential prompt";
+        delete window;
+        return false;
+    }
+
+    const bool ok =
+        settings.value("VPN/ServerAddress").toString() == QLatin1String("vpn.trimmed.example")
+        && settings.value("VPN/LoginDomain").toString() == QLatin1String("corp")
+        && settings.value("Credential/Username").toString().isEmpty()
+        && settings.value("VPN/DNS").toString() == QLatin1String("10.0.0.2")
+        && settings.value("Credential/CertFile").toString() == QLatin1String("/tmp/client.p12")
+        && settings.value("VPN/EasyConnectAuthType").toString() == QLatin1String("certificate");
+
+    window->close();
+    QApplication::processEvents();
+    if (!ok)
+    {
+        qCritical() << "SettingWindow did not trim persisted fields properly";
+    }
+    return ok;
+}
+
+bool testExtraSettingWindowParsesHostsTabsAndProxyLines()
+{
+    ExtraSettingWindow dialog;
+    dialog.setup(
+        QStringLiteral("1080-80"),
+        QString(),
+        QStringLiteral("10.0.0.53:internal.example"),
+        QStringLiteral("  a.example , , b.example  "),
+        QStringLiteral("--flag\n")
+    );
+
+    auto *hostsEdit = dialog.findChild<QTextEdit *>(QStringLiteral("hostsTextEdit"));
+    auto *proxyEdit = dialog.findChild<QTextEdit *>(QStringLiteral("proxyTextEdit"));
+    if (!hostsEdit || !proxyEdit)
+    {
+        qCritical() << "ExtraSettingWindow missing hostsTextEdit or proxyTextEdit";
+        return false;
+    }
+
+    hostsEdit->setPlainText(QStringLiteral("internal.example\t10.0.0.53\n  second.example   10.0.0.54  \n"));
+    proxyEdit->setPlainText(QStringLiteral("\n  a.example \n\n  b.example  \n"));
+
+    QString capturedDns;
+    QString capturedProxy;
+    QString capturedExtra;
+    QObject::connect(&dialog, &ExtraSettingWindow::applied,
+                     [&](const QString &, const QString &, const QString &dns, const QString &proxy, const QString &extra)
+                     {
+                         capturedDns = dns;
+                         capturedProxy = proxy;
+                         capturedExtra = extra;
+                     });
+    dialog.accept();
+    QApplication::processEvents();
+
+    const bool ok =
+        capturedDns == QLatin1String("10.0.0.53:internal.example,10.0.0.54:second.example")
+        && capturedProxy == QLatin1String("a.example,b.example")
+        && capturedExtra == QLatin1String("--flag");
+    if (!ok)
+    {
+        qCritical() << "ExtraSettingWindow parsing failed:"
+                    << capturedDns << capturedProxy << capturedExtra;
+    }
+    return ok;
+}
 } // namespace
 
 int main(int argc, char *argv[])
@@ -319,7 +444,9 @@ int main(int argc, char *argv[])
     const bool ok = testToggleSwitchBehavior()
         && testSettingWindowLoadsAndSavesProfileSettings()
         && testSettingWindowZeroProfileMode()
-        && testDefaultSettingsHaveNoPresetServer();
+        && testDefaultSettingsHaveNoPresetServer()
+        && testEasyConnectCertSavesWithoutCredentialPromptAndTrimsFields()
+        && testExtraSettingWindowParsesHostsTabsAndProxyLines();
 
     QDir(testConfigDir).removeRecursively();
     return ok ? 0 : 1;

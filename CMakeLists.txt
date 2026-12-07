@@ -132,7 +132,10 @@ elseif(APPLE)
     )
 
     set_target_properties(${PROJECT_NAME}
-        PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resource/Info.plist")
+        PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resource/Info.plist"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJ_VER}"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJ_VER}")
 else()
     list(APPEND SOURCE_FILES
         infrastructure/platform/macappintegration_stub.cpp

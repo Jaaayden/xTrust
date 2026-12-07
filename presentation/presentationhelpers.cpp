@@ -60,13 +60,14 @@ void PresentationHelpers::showAboutDialog(QWidget *parent)
 
 bool PresentationHelpers::confirmCredentials(
     const QString &username,
-    const QString &password
+    const QString &password,
+    QWidget *parent
 )
 {
     if (username.isEmpty() || password.isEmpty())
     {
         return QMessageBox::warning(
-            nullptr,
+            parent,
             "警告",
             "账号或密码为空！\n\n是否继续？",
             QMessageBox::Ok,
@@ -88,7 +89,7 @@ bool PresentationHelpers::confirmCredentials(
     if (containsNonAscii(username) || containsNonAscii(password))
     {
         return QMessageBox::warning(
-            nullptr,
+            parent,
             "警告",
             "账号或密码存在非 ASCII 字符！\n建议检查输入法设置。\n\n是否继续？",
             QMessageBox::Ok,

@@ -12,7 +12,7 @@
   </property>
   <property name="minimumSize">
    <size>
-    <width>860</width>
+    <width>920</width>
     <height>520</height>
    </size>
   </property>
@@ -333,13 +333,13 @@
             <number>0</number>
            </property>
            <property name="leftMargin">
-            <number>16</number>
+            <number>14</number>
            </property>
            <property name="topMargin">
             <number>14</number>
            </property>
            <property name="rightMargin">
-            <number>16</number>
+            <number>14</number>
            </property>
            <property name="bottomMargin">
             <number>14</number>
@@ -365,7 +365,7 @@
               <item>
                <layout class="QHBoxLayout" name="inspectorHeaderLayout">
                 <property name="spacing">
-                 <number>8</number>
+                 <number>6</number>
                 </property>
                 <item>
                  <widget class="QLabel" name="inspectorProfileNameLabel">
@@ -488,7 +488,7 @@
               <item>
                <layout class="QHBoxLayout" name="inspectorDetailLayout">
                 <property name="spacing">
-                 <number>8</number>
+                 <number>6</number>
                 </property>
                 <item>
                  <widget class="QLabel" name="inspectorServerLabel">

@@ -105,6 +105,41 @@ bool testFilterClosesActiveMainWindowOnShortcut()
     qApp->removeEventFilter(&filter);
     return true;
 }
+
+bool testFilterUsesCustomMinimizeHandler()
+{
+    int handlerCalls = 0;
+    QWidget *handledWidget = nullptr;
+    WindowShortcutFilter filter(nullptr, [&](QWidget *widget)
+    {
+        ++handlerCalls;
+        handledWidget = widget;
+        if (widget != nullptr)
+        {
+            widget->hide();
+        }
+        return true;
+    });
+    qApp->installEventFilter(&filter);
+
+    QMainWindow mainWindow;
+    mainWindow.show();
+    mainWindow.activateWindow();
+    QApplication::processEvents();
+
+    QKeyEvent minimizeEvent(QEvent::KeyPress, Qt::Key_M, Qt::ControlModifier);
+    QApplication::sendEvent(&mainWindow, &minimizeEvent);
+    QApplication::processEvents();
+    if (handlerCalls != 1 || handledWidget != &mainWindow || mainWindow.isMinimized() || mainWindow.isVisible())
+    {
+        qCritical() << "Custom minimize handler should intercept Ctrl/Cmd+M without minimizing";
+        qApp->removeEventFilter(&filter);
+        return false;
+    }
+
+    qApp->removeEventFilter(&filter);
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -112,5 +147,6 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     return testShortcutMatchers()
         && testFilterClosesActiveDialogOnShortcut()
-        && testFilterClosesActiveMainWindowOnShortcut() ? 0 : 1;
+        && testFilterClosesActiveMainWindowOnShortcut()
+        && testFilterUsesCustomMinimizeHandler() ? 0 : 1;
 }

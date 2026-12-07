@@ -4,6 +4,7 @@
 #include <functional>
 
 class QMenu;
+class QPoint;
 class QString;
 class QWidget;
 
@@ -15,9 +16,17 @@ namespace MacAppIntegration
 void setDockIconVisible(bool visible, bool activateApp = true);
 
 /**
- * @brief Configures a unified transparent macOS titlebar for the given top-level window.
+ * @brief Configures a unified transparent macOS titlebar and native header drag monitoring for a top-level window.
  */
-void configureUnifiedTitleBar(QWidget *window);
+void configureUnifiedTitleBar(
+    QWidget *window,
+    std::function<bool(const QPoint &)> isDraggableHeaderPoint = {}
+);
+
+/**
+ * @brief Removes the native header drag monitor associated with the given top-level window.
+ */
+void removeUnifiedTitleBar(QWidget *window);
 
 /**
  * @brief Brings the application to the foreground on macOS.

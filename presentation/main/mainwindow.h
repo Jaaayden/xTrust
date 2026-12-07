@@ -48,10 +48,12 @@ public slots:
 
 protected:
     void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *e) override;
     void changeEvent(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
-    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     struct LogRecord
@@ -62,6 +64,7 @@ private:
     };
 
     bool isPointInDraggableHeader(const QPoint &pos) const;
+    void updateInspectorElidedTexts();
     void upgradeAllProfileSettings();
     void upgradeSettingsForProfile(const QString &profileId);
 
@@ -163,6 +166,10 @@ private:
     quint64 httpCopyToken = 0;
     bool socksEndpointCopied = false;
     bool httpEndpointCopied = false;
+    QString inspectorFullProfileName;
+    QString inspectorFullServerText;
+    bool headerManualDragActive = false;
+    QPoint headerManualDragOffset;
 
     QPointer<SettingWindow> settingWindow;
 };

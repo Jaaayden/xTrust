@@ -230,7 +230,7 @@ QPushButton#inspectorSystemProxyButton {
     border-radius: 8px;
     font-size: 12px;
     font-weight: 500;
-    padding: 0 11px;
+    padding: 0 10px;
 }
 
 QPushButton#inspectorSocksChip,

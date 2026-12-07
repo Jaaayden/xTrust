@@ -1,6 +1,7 @@
 #include "infrastructure/platform/macappintegration.h"
 
 #include <QMenu>
+#include <QPoint>
 #include <QString>
 
 namespace MacAppIntegration
@@ -9,7 +10,11 @@ void setDockIconVisible(bool, bool)
 {
 }
 
-void configureUnifiedTitleBar(QWidget *)
+void configureUnifiedTitleBar(QWidget *, std::function<bool(const QPoint &)>)
+{
+}
+
+void removeUnifiedTitleBar(QWidget *)
 {
 }
 

@@ -14,10 +14,12 @@
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMargins>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QShowEvent>
 #include <QSignalBlocker>
@@ -149,9 +151,16 @@ void openUpdatePrompt(
     static QPointer<UpdateDialog> activeDialog;
     if (activeDialog != nullptr)
     {
+        if (activeDialog->isMinimized())
+        {
+            activeDialog->setWindowState(activeDialog->windowState() & ~Qt::WindowMinimized);
+        }
         activeDialog->show();
         activeDialog->raise();
         activeDialog->activateWindow();
+#ifdef Q_OS_MACOS
+        MacAppIntegration::activateApplication();
+#endif
         return;
     }
 
@@ -214,14 +223,19 @@ MainWindow::MainWindow(
     upgradeAllProfileSettings();
 
     ui->setupUi(this);
+    ui->inspectorProfileNameLabel->setMinimumWidth(0);
+    ui->inspectorServerLabel->setMinimumWidth(0);
 #ifdef Q_OS_MACOS
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     setWindowFlag(Qt::ExpandedClientAreaHint, true);
     setWindowFlag(Qt::NoTitleBarBackgroundHint, true);
 #endif
     ui->pageLayout->setContentsMargins(18, 10, 18, 18);
-    ui->headerLayout->insertSpacing(0, 74);
-    MacAppIntegration::configureUnifiedTitleBar(this);
+    ui->headerLayout->insertSpacing(0, 64);
+    MacAppIntegration::configureUnifiedTitleBar(
+        this,
+        [this](const QPoint &pos) { return isPointInDraggableHeader(pos); }
+    );
 #endif
     ui->logPlainTextEdit->setFont(
         QFontDatabase::systemFont(QFontDatabase::FixedFont)
@@ -617,6 +631,14 @@ void MainWindow::showEvent(QShowEvent *event)
 #ifdef Q_OS_MACOS
     MacAppIntegration::configureUnifiedTitleBar(this);
 #endif
+    updateInspectorElidedTexts();
+    QTimer::singleShot(0, this, &MainWindow::updateInspectorElidedTexts);
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    updateInspectorElidedTexts();
 }
 
 bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
@@ -626,8 +648,11 @@ bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
         return false;
     }
 
+    const QRect headerRect = ui->headerLayout->geometry();
     const QPoint centralPos = ui->centralWidget->mapFrom(this, pos);
-    if (centralPos.y() < 0 || centralPos.y() > ui->headerLayout->geometry().bottom() + 4)
+    if (!headerRect.isValid()
+        || centralPos.y() < 0
+        || centralPos.y() > headerRect.bottom() + 6)
     {
         return false;
     }
@@ -635,7 +660,8 @@ bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
     for (QWidget *w = childAt(pos); w != nullptr && w != this; w = w->parentWidget())
     {
         if (qobject_cast<QAbstractButton *>(w) != nullptr
-            || qobject_cast<QComboBox *>(w) != nullptr)
+            || qobject_cast<QComboBox *>(w) != nullptr
+            || qobject_cast<QLineEdit *>(w) != nullptr)
         {
             return false;
         }
@@ -650,29 +676,46 @@ void MainWindow::mousePressEvent(QMouseEvent *event)
         && event->button() == Qt::LeftButton
         && isPointInDraggableHeader(event->position().toPoint()))
     {
-        if (QWindow *win = windowHandle(); win != nullptr && win->startSystemMove())
-        {
-            event->accept();
-            return;
-        }
+        headerManualDragActive = true;
+        headerManualDragOffset = event->globalPosition().toPoint() - frameGeometry().topLeft();
+        event->accept();
+        return;
     }
 #endif
     QMainWindow::mousePressEvent(event);
 }
 
-void MainWindow::mouseDoubleClickEvent(QMouseEvent *event)
+void MainWindow::mouseMoveEvent(QMouseEvent *event)
 {
 #ifdef Q_OS_MACOS
-    if (event != nullptr
-        && event->button() == Qt::LeftButton
-        && isPointInDraggableHeader(event->position().toPoint()))
+    if (headerManualDragActive && event != nullptr)
     {
-        isMaximized() ? showNormal() : showMaximized();
+        if ((event->buttons() & Qt::LeftButton) == 0)
+        {
+            headerManualDragActive = false;
+        }
+        else
+        {
+            move(event->globalPosition().toPoint() - headerManualDragOffset);
+            event->accept();
+            return;
+        }
+    }
+#endif
+    QMainWindow::mouseMoveEvent(event);
+}
+
+void MainWindow::mouseReleaseEvent(QMouseEvent *event)
+{
+#ifdef Q_OS_MACOS
+    if (headerManualDragActive && event != nullptr && event->button() == Qt::LeftButton)
+    {
+        headerManualDragActive = false;
         event->accept();
         return;
     }
 #endif
-    QMainWindow::mouseDoubleClickEvent(event);
+    QMainWindow::mouseReleaseEvent(event);
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -1070,14 +1113,13 @@ void MainWindow::refreshInspector()
     ui->inspectorEmptyWidget->setVisible(!hasSelected);
     if (!hasSelected)
     {
+        inspectorFullProfileName.clear();
+        inspectorFullServerText.clear();
         return;
     }
 
     const QString displayName = profileService->displayName(selectedProfileId);
-    const QFontMetrics nameMetrics(ui->inspectorProfileNameLabel->font());
-    ui->inspectorProfileNameLabel->setText(
-        nameMetrics.elidedText(displayName, Qt::ElideRight, 240)
-    );
+    inspectorFullProfileName = displayName;
     ui->inspectorProfileNameLabel->setToolTip(displayName);
 
     const QString protocolSetting =
@@ -1108,16 +1150,12 @@ void MainWindow::refreshInspector()
         profileSettings->value("VPN/ServerAddress").toString().trimmed();
     if (serverAddress.isEmpty())
     {
-        ui->inspectorServerLabel->setText(QStringLiteral("未配置服务器"));
+        inspectorFullServerText = QStringLiteral("未配置服务器");
         ui->inspectorServerLabel->setToolTip(QString());
     }
     else
     {
-        const QFontMetrics serverMetrics(ui->inspectorServerLabel->font());
-        const QString fullText = QStringLiteral("服务器 · ") + serverAddress;
-        ui->inspectorServerLabel->setText(
-            serverMetrics.elidedText(fullText, Qt::ElideRight, 280)
-        );
+        inspectorFullServerText = QStringLiteral("服务器 · ") + serverAddress;
         ui->inspectorServerLabel->setToolTip(serverAddress);
     }
 
@@ -1132,7 +1170,7 @@ void MainWindow::refreshInspector()
         ui->inspectorSocksChip->setEnabled(true);
         ui->inspectorSocksChip->setText(
             socksEndpointCopied
-                ? QStringLiteral("SOCKS5 %1 · 已复制").arg(endpoint)
+                ? QStringLiteral("SOCKS5 已复制")
                 : QStringLiteral("SOCKS5 %1").arg(endpoint)
         );
         ui->inspectorSocksChip->setToolTip(QStringLiteral("点击复制 %1").arg(endpoint));
@@ -1157,7 +1195,7 @@ void MainWindow::refreshInspector()
         ui->inspectorHttpChip->setEnabled(true);
         ui->inspectorHttpChip->setText(
             httpEndpointCopied
-                ? QStringLiteral("HTTP %1 · 已复制").arg(endpoint)
+                ? QStringLiteral("HTTP 已复制")
                 : QStringLiteral("HTTP %1").arg(endpoint)
         );
         ui->inspectorHttpChip->setToolTip(QStringLiteral("点击复制 %1").arg(endpoint));
@@ -1174,6 +1212,54 @@ void MainWindow::refreshInspector()
         ui->inspectorHttpChip->setProperty("copied", QStringLiteral("false"));
     }
     repolishWidget(ui->inspectorHttpChip);
+
+    updateInspectorElidedTexts();
+    QTimer::singleShot(0, this, &MainWindow::updateInspectorElidedTexts);
+}
+
+void MainWindow::updateInspectorElidedTexts()
+{
+    if (ui == nullptr
+        || ui->inspectorContentWidget == nullptr
+        || ui->inspectorProfileNameLabel == nullptr
+        || ui->inspectorServerLabel == nullptr)
+    {
+        return;
+    }
+
+    const int contentWidth = ui->inspectorContentWidget->width();
+    const int headerSpacing = ui->inspectorHeaderLayout != nullptr
+        ? qMax(0, ui->inspectorHeaderLayout->spacing())
+        : 6;
+    const int headerUsedWidth =
+        ui->inspectorProtocolBadge->sizeHint().width()
+        + ui->inspectorStatusPill->sizeHint().width()
+        + ui->inspectorSettingsButton->sizeHint().width()
+        + ui->inspectorGuideButton->sizeHint().width()
+        + ui->inspectorSystemProxyButton->sizeHint().width()
+        + headerSpacing * 6;
+    const int availableNameWidth = contentWidth > 0
+        ? qMax(48, contentWidth - headerUsedWidth)
+        : 240;
+    const QFontMetrics nameMetrics(ui->inspectorProfileNameLabel->font());
+    ui->inspectorProfileNameLabel->setText(
+        nameMetrics.elidedText(inspectorFullProfileName, Qt::ElideRight, availableNameWidth)
+    );
+
+    const int detailSpacing = ui->inspectorDetailLayout != nullptr
+        ? qMax(0, ui->inspectorDetailLayout->spacing())
+        : 6;
+    const int detailUsedWidth =
+        ui->inspectorSocksChip->sizeHint().width()
+        + ui->inspectorHttpChip->sizeHint().width()
+        + detailSpacing * 3;
+    const int availableServerWidth = contentWidth > 0
+        ? qMax(48, contentWidth - detailUsedWidth)
+        : 280;
+    const QFontMetrics serverMetrics(ui->inspectorServerLabel->font());
+    ui->inspectorServerLabel->setText(
+        serverMetrics.elidedText(inspectorFullServerText, Qt::ElideRight, availableServerWidth)
+    );
 }
 
 void MainWindow::copyInspectorEndpoint(bool isSocks)
@@ -1527,6 +1613,7 @@ void MainWindow::setupShortcutsAndMenus()
         QKeySequence(Qt::CTRL | Qt::Key_Comma)
     );
     assignMenuShortcut(ui->exitAction, QKeySequence::Quit, QKeySequence(Qt::CTRL | Qt::Key_Q));
+    ui->exitAction->setShortcutContext(Qt::ApplicationShortcut);
     assignMenuShortcut(ui->openLogAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
     assignMenuShortcut(ui->checkUpdateAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U));
     assignMenuShortcut(newProfileAction, QKeySequence::New, QKeySequence(Qt::CTRL | Qt::Key_N));
@@ -1564,12 +1651,14 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
             {
                 settingWindow->raise();
                 settingWindow->activateWindow();
+                MacAppIntegration::activateApplication();
                 return;
             }
             if (isVisible())
             {
                 raise();
                 activateWindow();
+                MacAppIntegration::activateApplication();
             }
         });
     }
@@ -1782,6 +1871,10 @@ void MainWindow::openSettingsForProfile(const QString &profileId)
     {
         if (settingWindow->targetProfileId() == effectiveProfileId)
         {
+            if (settingWindow->isMinimized())
+            {
+                settingWindow->setWindowState(settingWindow->windowState() & ~Qt::WindowMinimized);
+            }
             settingWindow->show();
             settingWindow->raise();
             settingWindow->activateWindow();
@@ -2256,6 +2349,7 @@ void MainWindow::gracefullyQuit()
 MainWindow::~MainWindow()
 {
 #ifdef Q_OS_MACOS
+    MacAppIntegration::removeUnifiedTitleBar(this);
     MacAppIntegration::destroyStatusBarItem();
     MacAppIntegration::installReopenHandler({});
 #endif

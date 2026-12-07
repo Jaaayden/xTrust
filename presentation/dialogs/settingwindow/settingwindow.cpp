@@ -342,8 +342,9 @@ SettingWindow::SettingWindow(
     {
         if (shouldCheckCredential()
             && !PresentationHelpers::confirmCredentials(
-                   usernameLineEdit->text(),
-                   passwordLineEdit->text()))
+                   usernameLineEdit->text().trimmed(),
+                   passwordLineEdit->text(),
+                   this))
         {
             return;
         }
@@ -359,8 +360,9 @@ SettingWindow::SettingWindow(
     {
         if (shouldCheckCredential()
             && !PresentationHelpers::confirmCredentials(
-                   usernameLineEdit->text(),
-                   passwordLineEdit->text()))
+                   usernameLineEdit->text().trimmed(),
+                   passwordLineEdit->text(),
+                   this))
         {
             return;
         }
@@ -924,6 +926,16 @@ QWidget *SettingWindow::createAuthPage()
 
     connect(authSelectPushButton, &QPushButton::clicked, this, [this]()
     {
+        const QString serverAddress = serverAddressLineEdit->text().trimmed();
+        if (serverAddress.isEmpty())
+        {
+            QMessageBox::warning(
+                this,
+                QStringLiteral("服务器地址无效"),
+                QStringLiteral("请先在「网络」页面填写服务器地址，再获取认证方式。")
+            );
+            return;
+        }
         if (authInfoWindow != nullptr)
         {
             authInfoWindow->close();
@@ -953,7 +965,7 @@ QWidget *SettingWindow::createAuthPage()
                     loginDomainLineEdit->setText(loginDomain);
                 });
         authInfoWindow->fetchAuthInfo(
-            serverAddressLineEdit->text(),
+            serverAddress,
             serverPortSpinBox->value()
         );
         authInfoWindow->show();
@@ -1599,7 +1611,7 @@ bool SettingWindow::shouldCheckCredential() const
     {
         return selectedAuthType() == QLatin1String("psw");
     }
-    return certFileLineEdit != nullptr && !certFileLineEdit->text().isEmpty();
+    return certFileLineEdit == nullptr || certFileLineEdit->text().trimmed().isEmpty();
 }
 
 void SettingWindow::loadSettings()
@@ -1792,13 +1804,13 @@ void SettingWindow::applySettings()
         return;
     }
 
-    settings->setValue("Credential/Username", usernameLineEdit->text());
+    settings->setValue("Credential/Username", usernameLineEdit->text().trimmed());
     settings->setValue(
         "Credential/Password",
         QString(passwordLineEdit->text().toUtf8().toBase64())
     );
-    settings->setValue("Credential/TOTPSecret", totpSecretLineEdit->text());
-    settings->setValue("Credential/CertFile", certFileLineEdit->text());
+    settings->setValue("Credential/TOTPSecret", totpSecretLineEdit->text().trimmed());
+    settings->setValue("Credential/CertFile", certFileLineEdit->text().trimmed());
     settings->setValue(
         "Credential/CertPassword",
         QString(certPasswordLineEdit->text().toUtf8().toBase64())
@@ -1822,11 +1834,11 @@ void SettingWindow::applySettings()
         suppressProxyOverrideWarningSwitch->isChecked()
     );
 
-    settings->setValue("VPN/ServerAddress", serverAddressLineEdit->text());
+    settings->setValue("VPN/ServerAddress", serverAddressLineEdit->text().trimmed());
     settings->setValue("VPN/ServerPort", serverPortSpinBox->value());
-    settings->setValue("VPN/DNS", dnsLineEdit->text());
+    settings->setValue("VPN/DNS", dnsLineEdit->text().trimmed());
     settings->setValue("VPN/DNSAuto", dnsAutoSwitch->isChecked());
-    settings->setValue("VPN/SecondaryDNS", secondaryDnsLineEdit->text());
+    settings->setValue("VPN/SecondaryDNS", secondaryDnsLineEdit->text().trimmed());
     settings->setValue(
         "VPN/LocalDNSServer",
         localDnsServerLineEdit->text().trimmed()
@@ -1838,8 +1850,8 @@ void SettingWindow::applySettings()
     settings->setValue("VPN/DNSTTL", dnsTTLSpinBox->value());
     settings->setValue("VPN/SOCKS5Port", socks5PortSpinBox->value());
     settings->setValue("VPN/HTTPPort", httpPortSpinBox->value());
-    settings->setValue("VPN/ShadowsocksURL", shadowsocksUrlLineEdit->text());
-    settings->setValue("VPN/DialDirectProxy", dialDirectProxyLineEdit->text());
+    settings->setValue("VPN/ShadowsocksURL", shadowsocksUrlLineEdit->text().trimmed());
+    settings->setValue("VPN/DialDirectProxy", dialDirectProxyLineEdit->text().trimmed());
     settings->setValue(
         "VPN/UpdateBestNodesInterval",
         updateBestNodesIntervalSpinBox->value()
@@ -1848,18 +1860,18 @@ void SettingWindow::applySettings()
     settings->setValue("VPN/Protocol", selectedProtocol());
     settings->setValue(
         "VPN/EasyConnectAuthType",
-        certFileLineEdit->text().isEmpty() ? "password" : "certificate"
+        certFileLineEdit->text().trimmed().isEmpty() ? "password" : "certificate"
     );
-    settings->setValue("VPN/LoginDomain", loginDomainLineEdit->text());
+    settings->setValue("VPN/LoginDomain", loginDomainLineEdit->text().trimmed());
     settings->setValue("VPN/AuthType", selectedAuthType());
-    settings->setValue("VPN/LoginURL", loginUrlLineEdit->text());
+    settings->setValue("VPN/LoginURL", loginUrlLineEdit->text().trimmed());
     settings->setValue("VPN/SsoAutoLogin", ssoAutoLoginSwitch->isChecked());
     settings->setValue(
         "VPN/SsoSilentAutoLogin",
         ssoSilentAutoLoginSwitch->isChecked()
     );
-    settings->setValue("VPN/PhoneCountryCode", countryCodeLineEdit->text());
-    settings->setValue("VPN/PhoneNumber", phoneNumberLineEdit->text());
+    settings->setValue("VPN/PhoneCountryCode", countryCodeLineEdit->text().trimmed());
+    settings->setValue("VPN/PhoneNumber", phoneNumberLineEdit->text().trimmed());
 
     settings->setValue("VPN/MultiLine", multiLineSwitch->isChecked());
     settings->setValue("VPN/KeepAlive", keepAliveSwitch->isChecked());
@@ -1910,24 +1922,31 @@ bool SettingWindow::isAuthSettingChanged() const
         return false;
     }
 
-    const QString previousProtocol =
-        settings->value("VPN/Protocol").toString();
-    const bool currentlyAtrust = selectedProtocol() == QLatin1String("atrust");
-    if (!currentlyAtrust && previousProtocol != QLatin1String("atrust"))
-    {
-        return false;
-    }
-    if (currentlyAtrust && previousProtocol != QLatin1String("atrust"))
+    const QString previousProtocol = settings->value("VPN/Protocol").toString();
+    const QString currentProtocol = selectedProtocol();
+    if (currentProtocol != previousProtocol)
     {
         return true;
     }
 
+    if (serverAddressLineEdit->text().trimmed()
+            != settings->value("VPN/ServerAddress").toString().trimmed()
+        || serverPortSpinBox->value() != settings->value("VPN/ServerPort").toInt())
+    {
+        return true;
+    }
+
+    if (currentProtocol != QLatin1String("atrust"))
+    {
+        return false;
+    }
+
     const QString currentAuthType = selectedAuthType();
     return currentAuthType != settings->value("VPN/AuthType").toString()
-        || loginDomainLineEdit->text() != settings->value("VPN/LoginDomain").toString()
+        || loginDomainLineEdit->text().trimmed()
+            != settings->value("VPN/LoginDomain").toString().trimmed()
         || ((currentAuthType == QLatin1String("cas")
              || currentAuthType == QLatin1String("httpsOauth2"))
-            && loginUrlLineEdit->text() != settings->value("VPN/LoginURL").toString())
-        || serverAddressLineEdit->text() != settings->value("VPN/ServerAddress").toString()
-        || serverPortSpinBox->value() != settings->value("VPN/ServerPort").toInt();
+            && loginUrlLineEdit->text().trimmed()
+                != settings->value("VPN/LoginURL").toString().trimmed());
 }

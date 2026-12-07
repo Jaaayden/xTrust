@@ -15,21 +15,22 @@ LoginWindow::LoginWindow(QWidget *parent)
 	setWindowModality(Qt::WindowModal);
 	setAttribute(Qt::WA_DeleteOnClose);
 
-	connect(ui->buttonBox->button(QDialogButtonBox::Ok), &QPushButton::clicked,
-		[&]()
+	connect(ui->buttonBox->button(QDialogButtonBox::Ok), &QPushButton::clicked, this,
+		[this]()
 		{
 			if (!PresentationHelpers::confirmCredentials(
                     ui->usernameLineEdit->text(),
-                    ui->passwordLineEdit->text()
+                    ui->passwordLineEdit->text(),
+                    this
                 ))
 				return;
 			emit login(ui->usernameLineEdit->text(), ui->passwordLineEdit->text(), ui->saveLoginDetailCheckBox->isChecked());
-			emit accept();
+			accept();
 		}
 	);
 
-	connect(ui->passwordVisibleCheckBox, &QCheckBox::checkStateChanged,
-		[&](Qt::CheckState state)
+	connect(ui->passwordVisibleCheckBox, &QCheckBox::checkStateChanged, this,
+		[this](Qt::CheckState state)
 		{
 			ui->passwordLineEdit->setEchoMode(state == Qt::Checked ? QLineEdit::Normal : QLineEdit::Password);
 		}

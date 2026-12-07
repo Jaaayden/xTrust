@@ -18,27 +18,29 @@ ExtraSettingWindow::ExtraSettingWindow(QDialog *parent) :
     setWindowModality(Qt::ApplicationModal);
     setAttribute(Qt::WA_DeleteOnClose);
 
-    connect(this, &QDialog::accepted,
-            [&]()
+    connect(this, &QDialog::accepted, this,
+            [this]()
             {
                 QStringList tcpPortForwardingList;
                 QStringList udpPortForwardingList;
 
-                QStringList portForwardingList = ui->forwardTextEdit->toPlainText().split("\n");
+                const QStringList portForwardingList =
+                    ui->forwardTextEdit->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
 
-                for (const auto &forwarding: portForwardingList)
+                for (const auto &forwarding : portForwardingList)
                 {
-                    QStringList portForwardingItem = forwarding.split(",");
+                    QStringList portForwardingItem = forwarding.split(',');
 
                     if (portForwardingItem.size() == 3)
                     {
-                        if (portForwardingItem[0].simplified() == "TCP")
+                        const QString proto = portForwardingItem[0].simplified();
+                        if (proto == QLatin1String("TCP"))
                         {
                             tcpPortForwardingList.append(
                                 portForwardingItem[1].simplified() + "-" + portForwardingItem[2].simplified()
                             );
                         }
-                        else if (portForwardingItem[0].simplified() == "UDP")
+                        else if (proto == QLatin1String("UDP"))
                         {
                             udpPortForwardingList.append(
                                 portForwardingItem[1].simplified() + "-" + portForwardingItem[2].simplified()
@@ -47,27 +49,32 @@ ExtraSettingWindow::ExtraSettingWindow(QDialog *parent) :
                     }
                 }
 
-				QStringList customDnsList;
+                QStringList customDnsList;
+                for (const auto &hosts : ui->hostsTextEdit->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+                {
+                    const QStringList hostsItem = hosts.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    if (hostsItem.size() == 2)
+                    {
+                        customDnsList.append(hostsItem[1] + ":" + hostsItem[0]);
+                    }
+                }
 
-				for (const auto& hosts : ui->hostsTextEdit->toPlainText().split("\n"))
-				{
-					QStringList hostsItem = hosts.split(" ");
-					if (hostsItem.size() == 2)
-					{
-						customDnsList.append(
-							hostsItem[1].simplified() + ":" + hostsItem[0].simplified()
-						);
-					}
-				}
-
-				QStringList customProxyDomainsList = ui->proxyTextEdit->toPlainText().split("\n");
+                QStringList customProxyDomainsList;
+                for (const auto &domain : ui->proxyTextEdit->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+                {
+                    const QString trimmed = domain.trimmed();
+                    if (!trimmed.isEmpty())
+                    {
+                        customProxyDomainsList.append(trimmed);
+                    }
+                }
 
                 emit applied(
                     tcpPortForwardingList.join(","),
                     udpPortForwardingList.join(","),
                     customDnsList.join(","),
                     customProxyDomainsList.join(","),
-                    ui->extraArgTextEdit->toPlainText().replace("\n", " ")
+                    ui->extraArgTextEdit->toPlainText().replace(QLatin1Char('\n'), QLatin1Char(' ')).trimmed()
                 );
             });
 
@@ -80,9 +87,9 @@ ExtraSettingWindow::~ExtraSettingWindow()
 
 void ExtraSettingWindow::setup(const QString& tcpPortForwarding, const QString& udpPortForwarding, const QString& customDns, const QString& customProxyDomains, const QString& extraArguments)
 {
-    QStringList tcpPortForwardingList = tcpPortForwarding.split(",");
+    QStringList tcpPortForwardingList = tcpPortForwarding.split(",", Qt::SkipEmptyParts);
 
-    for (const auto &forwarding: tcpPortForwardingList)
+    for (const auto &forwarding : tcpPortForwardingList)
     {
         QStringList tcpPortForwardingItem = forwarding.split("-");
 
@@ -94,9 +101,9 @@ void ExtraSettingWindow::setup(const QString& tcpPortForwarding, const QString& 
         }
     }
 
-    QStringList udpPortForwardingList = udpPortForwarding.split(",");
+    QStringList udpPortForwardingList = udpPortForwarding.split(",", Qt::SkipEmptyParts);
 
-    for (const auto &forwarding: udpPortForwardingList)
+    for (const auto &forwarding : udpPortForwardingList)
     {
         QStringList udpPortForwardingItem = forwarding.split("-");
 
@@ -108,26 +115,30 @@ void ExtraSettingWindow::setup(const QString& tcpPortForwarding, const QString& 
         }
     }
 
-    QStringList customDnsList = customDns.split(",");
+    QStringList customDnsList = customDns.split(",", Qt::SkipEmptyParts);
 
-	for (const auto& hosts : customDnsList)
-	{
-		QStringList hostsItem = hosts.split(":");
+    for (const auto &hosts : customDnsList)
+    {
+        QStringList hostsItem = hosts.split(":");
 
-		if (hostsItem.size() == 2)
-		{
-			ui->hostsTextEdit->append(
-				hostsItem[1].simplified() + " " + hostsItem[0].simplified()
-			);
-		}
-	}
+        if (hostsItem.size() == 2)
+        {
+            ui->hostsTextEdit->append(
+                hostsItem[1].simplified() + " " + hostsItem[0].simplified()
+            );
+        }
+    }
 
-	QStringList customProxyDomainsList = customProxyDomains.split(",");
+    QStringList customProxyDomainsList = customProxyDomains.split(",", Qt::SkipEmptyParts);
 
-	for (const auto& domain : customProxyDomainsList)
-	{
-		ui->proxyTextEdit->append(domain.trimmed());
-	}
+    for (const auto &domain : customProxyDomainsList)
+    {
+        const QString trimmed = domain.trimmed();
+        if (!trimmed.isEmpty())
+        {
+            ui->proxyTextEdit->append(trimmed);
+        }
+    }
 
-	ui->extraArgTextEdit->setPlainText(extraArguments);
+    ui->extraArgTextEdit->setPlainText(extraArguments);
 }

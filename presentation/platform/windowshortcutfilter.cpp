@@ -8,9 +8,17 @@
 #include <QMainWindow>
 #include <QWidget>
 
-WindowShortcutFilter::WindowShortcutFilter(QObject *parent)
-    : QObject(parent)
+#include <utility>
+
+WindowShortcutFilter::WindowShortcutFilter(QObject *parent, MinimizeHandler minimizeHandler)
+    : QObject(parent),
+      minimizeHandler(std::move(minimizeHandler))
 {
+}
+
+void WindowShortcutFilter::setMinimizeHandler(MinimizeHandler handler)
+{
+    minimizeHandler = std::move(handler);
 }
 
 bool WindowShortcutFilter::isCloseWindowShortcut(const QKeyEvent *event)
@@ -64,6 +72,10 @@ bool WindowShortcutFilter::eventFilter(QObject *watched, QEvent *event)
             if (isMinimizeWindowShortcut(keyEvent)
                 && (activeWindow->windowFlags() & Qt::WindowMinimizeButtonHint))
             {
+                if (minimizeHandler && minimizeHandler(activeWindow))
+                {
+                    return true;
+                }
                 activeWindow->showMinimized();
                 return true;
             }
