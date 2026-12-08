@@ -22,6 +22,10 @@ on:
         default: ''
         description: "Version (e.g. v0.0.0)"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
 env:
   QT_VERSION: '6.10.3'
   TARGET_NAME: 'xTrust'
@@ -30,8 +34,9 @@ env:
 jobs:
   unit-tests:
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -57,11 +62,13 @@ jobs:
           ctest --test-dir build --build-config Release --output-on-failure
 
   build-windows-x64:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
+    timeout-minutes: 25
     env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-windows-x64
+      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || inputs.version || 'nightly' }}-windows-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -76,7 +83,7 @@ jobs:
 
       - name: Configure
         env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
+          NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
         run: |
           mkdir build
@@ -98,17 +105,19 @@ jobs:
           Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARCHIVE_NAME }}
           path: ${{ env.ARCHIVE_NAME }}.zip
 
   build-windows-arm64:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: windows-11-arm
+    timeout-minutes: 25
     env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-windows-arm64
+      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || inputs.version || 'nightly' }}-windows-arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install host Qt
         uses: jurplel/install-qt-action@v4
@@ -124,7 +133,7 @@ jobs:
 
       - name: Configure
         env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
+          NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
         run: |
           mkdir build
@@ -146,17 +155,19 @@ jobs:
           Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARCHIVE_NAME }}
           path: ${{ env.ARCHIVE_NAME }}.zip
 
-  build-macos-x64:
+  build-macos:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
+    timeout-minutes: 25
     env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-macos-x64
+      ARCHIVE_PREFIX: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || inputs.version || 'nightly' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -166,31 +177,15 @@ jobs:
           target: 'desktop'
           arch: 'clang_64'
           cache: 'true'
-          cache-key-prefix: 'install-qt-action-macos_clang_x64'
+          cache-key-prefix: 'install-qt-action-macos_clang_64'
 
-      - name: Configure
+      - name: Install DMG packaging tool
         env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
-          RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
-        run: |
-          mkdir build
-          if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
-          else
-            VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64" -S . -B build
-          fi
-
-      - name: Build
-        run: |
-          cmake --build build --target ${{ env.TARGET_NAME }} --parallel $(nproc)
-
-      - name: Download and copy files
-        run: |
-          ./scripts/deploy-macos.sh "${{ env.TARGET_NAME }}" "build" "x86_64" "${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}"
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install create-dmg
 
       - name: Import macOS signing certificate
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -210,189 +205,93 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
-      - name: Sign app bundle
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+      - name: Build, package, sign, and notarize (arm64 & x64)
         env:
-          CODESIGN_IDENTITY: ${{ secrets.MACOS_CERT_IDENTITY }}
-        run: |
-          if [ -n "$CODESIGN_IDENTITY" ]; then
-            ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
-          else
-            echo "MACOS_CERT_IDENTITY is not set, falling back to ad-hoc signing."
-            codesign --verbose --force --deep --sign - "./${{ env.TARGET_NAME }}.app"
-            codesign --verify --deep --strict "./${{ env.TARGET_NAME }}.app"
-          fi
-
-      - name: Package dmg file
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        run: |
-          brew install create-dmg
-          mkdir dmg-build
-          create-dmg \
-            --volname "${{ env.DISPLAY_NAME }}" \
-            --volicon ./resource/icon.icns \
-            --window-size 430 240 \
-            --app-drop-link 200 0 \
-            --add-file "${{ env.DISPLAY_NAME }}.app" "./${{ env.TARGET_NAME }}.app" 0 0 \
-            --filesystem APFS \
-            ${{ env.ARCHIVE_NAME }}.dmg dmg-build
-
-      - name: Notarize and staple dmg
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
-            echo "Apple notarization credentials are not set, skipping notarization."
-            exit 0
-          fi
-          ./scripts/macos-notarize-dmg.sh "${{ env.ARCHIVE_NAME }}.dmg"
-
-      - name: Upload artifact (dmg)
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARCHIVE_NAME }}
-          path: ${{ env.ARCHIVE_NAME }}.dmg
-
-      - name: Package zip file
-        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
-        run: |
-          tar -cvf ${{ env.ARCHIVE_NAME }}.tar ${{ env.TARGET_NAME }}.app
-
-      - name: Upload artifact (tar)
-        uses: actions/upload-artifact@v4
-        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
-        with:
-          name: ${{ env.ARCHIVE_NAME }}
-          path: ${{ env.ARCHIVE_NAME }}.tar
-
-  build-macos-arm64:
-    runs-on: macos-15
-    env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-macos-arm64
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: 'mac'
-          target: 'desktop'
-          arch: 'clang_64'
-          cache: 'true'
-          cache-key-prefix: 'install-qt-action-macos_clang_arm64'
-
-      - name: Configure
-        env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
+          NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
-        run: |
-          mkdir build
-          if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
-          else
-            VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64" -S . -B build
-          fi
-
-      - name: Build
-        run: |
-          cmake --build build --target ${{ env.TARGET_NAME }} --parallel $(nproc)
-
-      - name: Download and copy files
-        run: |
-          ./scripts/deploy-macos.sh "${{ env.TARGET_NAME }}" "build" "arm64" "${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}"
-
-      - name: Import macOS signing certificate
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        env:
-          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
-          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-keychain
-        run: |
-          if [ -z "$MACOS_CERT_P12" ] || [ -z "$MACOS_CERT_PASSWORD" ]; then
-            echo "MACOS_CERT_P12 or MACOS_CERT_PASSWORD is not set, skipping certificate import."
-            exit 0
-          fi
-          CERTIFICATE_PATH="$RUNNER_TEMP/macos_signing_certificate.p12"
-          KEYCHAIN_PATH="$RUNNER_TEMP/macos-signing.keychain-db"
-          echo "$MACOS_CERT_P12" | base64 --decode > "$CERTIFICATE_PATH" || echo "$MACOS_CERT_P12" | base64 -D > "$CERTIFICATE_PATH"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERTIFICATE_PATH" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security list-keychains -d user -s "$KEYCHAIN_PATH"
-
-      - name: Sign app bundle
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        env:
+          ZJU_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CERT_IDENTITY }}
-        run: |
-          if [ -n "$CODESIGN_IDENTITY" ]; then
-            ./scripts/macos-sign-app.sh "./${{ env.TARGET_NAME }}.app"
-          else
-            echo "MACOS_CERT_IDENTITY is not set, falling back to ad-hoc signing."
-            codesign --verbose --force --deep --sign - "./${{ env.TARGET_NAME }}.app"
-            codesign --verify --deep --strict "./${{ env.TARGET_NAME }}.app"
-          fi
-
-      - name: Package dmg file
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        run: |
-          brew install create-dmg
-          mkdir dmg-build
-          create-dmg \
-            --volname "${{ env.DISPLAY_NAME }}" \
-            --volicon ./resource/icon.icns \
-            --window-size 430 240 \
-            --app-drop-link 200 0 \
-            --add-file "${{ env.DISPLAY_NAME }}.app" "./${{ env.TARGET_NAME }}.app" 0 0 \
-            --filesystem APFS \
-            ${{ env.ARCHIVE_NAME }}.dmg dmg-build
-
-      - name: Notarize and staple dmg
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
-            echo "Apple notarization credentials are not set, skipping notarization."
-            exit 0
-          fi
-          ./scripts/macos-notarize-dmg.sh "${{ env.ARCHIVE_NAME }}.dmg"
+          set -euo pipefail
+          CPU_COUNT="$(sysctl -n hw.ncpu)"
+          for spec in "arm64:arm64" "x86_64:x64"; do
+            CMAKE_ARCH="${spec%%:*}"
+            ARTIFACT_ARCH="${spec##*:}"
+            BUILD_DIR="build-${ARTIFACT_ARCH}"
+            ARCHIVE_NAME="${ARCHIVE_PREFIX}-macos-${ARTIFACT_ARCH}"
 
-      - name: Upload artifact (dmg)
-        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARCHIVE_NAME }}
-          path: ${{ env.ARCHIVE_NAME }}.dmg
+            echo "::group::Configure and build macOS ${ARTIFACT_ARCH} (${CMAKE_ARCH})"
+            rm -rf "$BUILD_DIR" dmg-build "${TARGET_NAME}.app"
+            mkdir -p "$BUILD_DIR"
+            if [ "${NIGHTLY_BUILD}" = "true" ]; then
+              cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH="$(git rev-parse --short=7 HEAD)" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="${CMAKE_ARCH}" -S . -B "$BUILD_DIR"
+            else
+              cmake -DNIGHTLY_BUILD=OFF -DREL_VER="${RELEASE_VERSION#v}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="${CMAKE_ARCH}" -S . -B "$BUILD_DIR"
+            fi
+            cmake --build "$BUILD_DIR" --target "${TARGET_NAME}" --parallel "$CPU_COUNT"
+            ./scripts/deploy-macos.sh "${TARGET_NAME}" "$BUILD_DIR" "${CMAKE_ARCH}" "${ZJU_NIGHTLY}"
+            echo "::endgroup::"
 
-      - name: Package zip file
-        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
+            echo "::group::Sign, package, and notarize ${ARCHIVE_NAME}.dmg"
+            if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+              ./scripts/macos-sign-app.sh "./${TARGET_NAME}.app"
+            else
+              echo "MACOS_CERT_IDENTITY is not set, falling back to ad-hoc signing."
+              codesign --verbose --force --deep --sign - "./${TARGET_NAME}.app"
+              codesign --verify --deep --strict "./${TARGET_NAME}.app"
+            fi
+
+            mkdir -p dmg-build
+            create-dmg \
+              --volname "${DISPLAY_NAME}" \
+              --volicon ./resource/icon.icns \
+              --window-size 430 240 \
+              --app-drop-link 200 0 \
+              --add-file "${DISPLAY_NAME}.app" "./${TARGET_NAME}.app" 0 0 \
+              --filesystem APFS \
+              "${ARCHIVE_NAME}.dmg" dmg-build
+
+            if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+              ./scripts/macos-notarize-dmg.sh "${ARCHIVE_NAME}.dmg"
+            else
+              echo "Apple notarization credentials are not set, skipping notarization."
+            fi
+
+            rm -rf "${TARGET_NAME}.app" dmg-build "$BUILD_DIR"
+            echo "::endgroup::"
+          done
+
+      - name: Cleanup macOS signing certificate
+        if: always()
         run: |
-          tar -cvf ${{ env.ARCHIVE_NAME }}.tar ${{ env.TARGET_NAME }}.app
+          rm -f "$RUNNER_TEMP/macos_signing_certificate.p12"
+          if [ -f "$RUNNER_TEMP/macos-signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/macos-signing.keychain-db" || true
+          fi
 
-      - name: Upload artifact (tar)
-        uses: actions/upload-artifact@v4
-        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
+      - name: Upload artifact (arm64 dmg)
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ARCHIVE_NAME }}
-          path: ${{ env.ARCHIVE_NAME }}.tar
+          name: ${{ env.ARCHIVE_PREFIX }}-macos-arm64
+          path: ${{ env.ARCHIVE_PREFIX }}-macos-arm64.dmg
+
+      - name: Upload artifact (x64 dmg)
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ARCHIVE_PREFIX }}-macos-x64
+          path: ${{ env.ARCHIVE_PREFIX }}-macos-x64.dmg
 
   build-linux-x64:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
+    timeout-minutes: 25
     env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-linux-x64
+      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || inputs.version || 'nightly' }}-linux-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -407,15 +306,15 @@ jobs:
 
       - name: Configure
         env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
+          NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
         run: |
           mkdir build
-          if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -S . -B build
+          if [ "${NIGHTLY_BUILD}" = "true" ]; then
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH="$(git rev-parse --short=7 HEAD)" -DCMAKE_BUILD_TYPE=Release -S . -B build
           else
-            VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -S . -B build
+            VER="${RELEASE_VERSION}"
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER="${VER#v}" -DCMAKE_BUILD_TYPE=Release -S . -B build
           fi
 
       - name: Build
@@ -428,18 +327,20 @@ jobs:
           mv *.AppImage ${{ env.ARCHIVE_NAME }}.AppImage
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARCHIVE_NAME }}
           path: ${{ env.ARCHIVE_NAME }}.AppImage
 
   build-linux-arm64:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
     env:
-      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}-linux-arm64
+      ARCHIVE_NAME: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || inputs.version || 'nightly' }}-linux-arm64
     steps:
-      - uses: actions/checkout@v4
-        
+      - uses: actions/checkout@v7
+
       - name: Setup dependencies
         run: |
           sudo apt-get update
@@ -458,15 +359,15 @@ jobs:
 
       - name: Configure
         env:
-          NIGHTLY_BUILD: ${{ inputs.nightly || github.event_name != 'release' }}
+          NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
         run: |
           mkdir build
-          if ${{ env.NIGHTLY_BUILD }} ; then
-            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH=$(git rev-parse --short=7 HEAD) -DCMAKE_BUILD_TYPE=Release -S . -B build
+          if [ "${NIGHTLY_BUILD}" = "true" ]; then
+            cmake -DNIGHTLY_BUILD=ON -DQT_DEBUG_FIND_PACKAGE=ON -DGIT_HASH="$(git rev-parse --short=7 HEAD)" -DCMAKE_BUILD_TYPE=Release -S . -B build
           else
-            VER=${{ env.RELEASE_VERSION }}
-            cmake -DNIGHTLY_BUILD=OFF -DREL_VER=${VER#v} -DCMAKE_BUILD_TYPE=Release -S . -B build
+            VER="${RELEASE_VERSION}"
+            cmake -DNIGHTLY_BUILD=OFF -DREL_VER="${VER#v}" -DCMAKE_BUILD_TYPE=Release -S . -B build
           fi
 
       - name: Build
@@ -479,13 +380,14 @@ jobs:
           mv *.AppImage ${{ env.ARCHIVE_NAME }}.AppImage
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ARCHIVE_NAME }}
           path: ${{ env.ARCHIVE_NAME }}.AppImage
 
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: github.event_name == 'release'
     permissions:
       contents: write
@@ -493,18 +395,17 @@ jobs:
       - unit-tests
       - build-windows-x64
       - build-windows-arm64
-      - build-macos-x64
-      - build-macos-arm64
+      - build-macos
       - build-linux-x64
       - build-linux-arm64
     env:
       ARCHIVE_PREFIX: ${{ github.event.repository.name }}-${{ github.event.release.tag_name || 'nightly' }}
       AUR_PACKAGE_NAME: xtrust
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: ${{ env.ARCHIVE_PREFIX }}-*
           merge-multiple: true
