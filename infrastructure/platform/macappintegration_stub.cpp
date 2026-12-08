@@ -18,6 +18,11 @@ void removeUnifiedTitleBar(QWidget *)
 {
 }
 
+bool isUnifiedTitleBarPointDraggable(QWidget *, const QPoint &)
+{
+    return false;
+}
+
 void activateApplication()
 {
 }

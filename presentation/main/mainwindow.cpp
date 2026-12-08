@@ -47,6 +47,7 @@
 #include "presentation/dialogs/configurationguidedialog/configurationguidedialog.h"
 #include "presentation/dialogs/updatedialog/updatedialog.h"
 #include "presentation/main/profilecardwidget.h"
+#include "presentation/platform/unifiedheaderhittest.h"
 #include "presentation/presentationhelpers.h"
 #include "ui_mainwindow.h"
 
@@ -229,9 +230,10 @@ MainWindow::MainWindow(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     setWindowFlag(Qt::ExpandedClientAreaHint, true);
     setWindowFlag(Qt::NoTitleBarBackgroundHint, true);
+    ui->pageLayout->setContentsMargins(18, 4, 18, 18);
+#else
+    ui->pageLayout->setContentsMargins(18, 32, 18, 18);
 #endif
-    ui->pageLayout->setContentsMargins(18, 10, 18, 18);
-    ui->headerLayout->insertSpacing(0, 64);
     MacAppIntegration::configureUnifiedTitleBar(
         this,
         [this](const QPoint &pos) { return isPointInDraggableHeader(pos); }
@@ -651,25 +653,13 @@ bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
         return false;
     }
 
-    const QRect headerRect = ui->headerLayout->geometry();
-    const QPoint centralPos = ui->centralWidget->mapFrom(this, pos);
-    if (!headerRect.isValid()
-        || centralPos.y() < 0
-        || centralPos.y() > headerRect.bottom() + 8)
-    {
-        return false;
-    }
-
-    for (QWidget *w = childAt(pos); w != nullptr && w != this; w = w->parentWidget())
-    {
-        if (qobject_cast<QAbstractButton *>(w) != nullptr
-            || qobject_cast<QComboBox *>(w) != nullptr
-            || qobject_cast<QLineEdit *>(w) != nullptr)
-        {
-            return false;
-        }
-    }
-    return true;
+    return isPointInUnifiedDraggableHeader(
+        this,
+        ui->centralWidget,
+        ui->headerLayout->geometry(),
+        pos,
+        8
+    );
 }
 
 void MainWindow::mousePressEvent(QMouseEvent *event)

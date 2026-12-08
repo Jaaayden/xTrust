@@ -29,6 +29,11 @@ void configureUnifiedTitleBar(
 void removeUnifiedTitleBar(QWidget *window);
 
 /**
+ * @brief Returns whether a window-relative point (in top-left coordinates) triggers unified titlebar dragging.
+ */
+bool isUnifiedTitleBarPointDraggable(QWidget *window, const QPoint &pointFromTopLeft);
+
+/**
  * @brief Brings the application to the foreground on macOS.
  */
 void activateApplication();

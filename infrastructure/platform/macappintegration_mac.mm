@@ -16,6 +16,7 @@
 #include <QWidget>
 #include <QWindow>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <unordered_map>
@@ -70,20 +71,82 @@ bool isPointInNativeWindowControls(NSWindow *nsWindow, NSPoint windowPoint)
         NSWindowMiniaturizeButton,
         NSWindowZoomButton
     };
+    bool hasTrafficLightsUnion = false;
+    NSRect trafficLightsUnion = NSZeroRect;
     for (NSWindowButton buttonType : buttons)
     {
         NSButton *btn = [nsWindow standardWindowButton:buttonType];
         if (btn != nil && !btn.hidden)
         {
             const NSRect buttonRect = [btn convertRect:btn.bounds toView:nil];
-            if (NSPointInRect(windowPoint, buttonRect))
-            {
-                return true;
-            }
+            trafficLightsUnion = hasTrafficLightsUnion
+                ? NSUnionRect(trafficLightsUnion, buttonRect)
+                : buttonRect;
+            hasTrafficLightsUnion = true;
         }
     }
 
+    if (hasTrafficLightsUnion && NSPointInRect(windowPoint, trafficLightsUnion))
+    {
+        return true;
+    }
+
     return false;
+}
+
+bool shouldHandleUnifiedTitleBarPoint(
+    NSWindow *targetNsWindow,
+    NSView *contentView,
+    QWidget *targetWidget,
+    NSPoint windowPoint,
+    const std::function<bool(const QPoint &)> &isDraggableHeaderPoint
+)
+{
+    if (targetNsWindow == nil
+        || contentView == nil
+        || targetWidget == nullptr
+        || !isDraggableHeaderPoint)
+    {
+        return false;
+    }
+
+    if (isPointInNativeWindowControls(targetNsWindow, windowPoint))
+    {
+        return false;
+    }
+
+    const NSRect windowFrame = targetNsWindow.frame;
+    const CGFloat windowWidth = NSWidth(windowFrame);
+    const CGFloat windowHeight = NSHeight(windowFrame);
+    const CGFloat fromTop = windowHeight - windowPoint.y;
+    if (windowPoint.x < 3.0
+        || windowPoint.x > windowWidth - 3.0
+        || fromTop < 3.0
+        || windowPoint.y < 3.0)
+    {
+        return false;
+    }
+
+    const NSPoint localPt = [contentView convertPoint:windowPoint fromView:nil];
+    const CGFloat qtRawY = [contentView isFlipped]
+        ? localPt.y
+        : (NSHeight(contentView.bounds) - localPt.y);
+    const int qtX = static_cast<int>(std::lround(localPt.x));
+    const int qtY = static_cast<int>(std::lround(qtRawY));
+
+    if (qtX >= 0
+        && qtX < targetWidget->width()
+        && qtY >= 0
+        && qtY < targetWidget->height())
+    {
+        return isDraggableHeaderPoint(QPoint(qtX, qtY));
+    }
+
+    const CGFloat titlebarHeight = std::max<CGFloat>(
+        0.0,
+        windowHeight - NSMaxY(targetNsWindow.contentLayoutRect)
+    );
+    return fromTop < titlebarHeight;
 }
 
 void applyDesiredDockPolicy(bool allowActivateIfVisible)
@@ -447,27 +510,12 @@ void configureUnifiedTitleBar(
                     }
 
                     const NSPoint windowPoint = event.locationInWindow;
-                    if (isPointInNativeWindowControls(targetNsWindow, windowPoint))
-                    {
-                        return event;
-                    }
-
-                    const NSPoint localPt = [contentView convertPoint:windowPoint fromView:nil];
-                    const CGFloat qtRawY = [contentView isFlipped]
-                        ? localPt.y
-                        : (NSHeight(contentView.bounds) - localPt.y);
-                    const int qtX = static_cast<int>(std::lround(localPt.x));
-                    const int qtY = static_cast<int>(std::lround(qtRawY));
-
-                    if (qtX < 3
-                        || qtY < 3
-                        || qtX > targetWidget->width() - 3
-                        || qtY >= targetWidget->height())
-                    {
-                        return event;
-                    }
-
-                    if (!locked->isDraggableHeaderPoint(QPoint(qtX, qtY)))
+                    if (!shouldHandleUnifiedTitleBarPoint(
+                            targetNsWindow,
+                            contentView,
+                            targetWidget,
+                            windowPoint,
+                            locked->isDraggableHeaderPoint))
                     {
                         return event;
                     }
@@ -558,6 +606,65 @@ void removeUnifiedTitleBar(QWidget *window)
             it->second->mouseDownMonitor = nil;
         }
         g_unifiedTitleBars.erase(it);
+    }
+}
+
+bool isUnifiedTitleBarPointDraggable(QWidget *window, const QPoint &pointFromTopLeft)
+{
+    @autoreleasepool
+    {
+        if (window == nullptr || isOffscreenPlatform())
+        {
+            return false;
+        }
+
+        const auto it = g_unifiedTitleBars.find(window);
+        if (it == g_unifiedTitleBars.end() || !it->second)
+        {
+            return false;
+        }
+
+        const auto &state = it->second;
+        if (!window->isVisible() || !state->isDraggableHeaderPoint)
+        {
+            return false;
+        }
+
+        WId wid = window->internalWinId();
+        if (wid == 0 && window->windowHandle() != nullptr)
+        {
+            wid = window->windowHandle()->winId();
+        }
+        if (wid == 0)
+        {
+            return false;
+        }
+
+        NSView *contentView = (__bridge NSView *)reinterpret_cast<void *>(wid);
+        if (contentView == nil)
+        {
+            return false;
+        }
+
+        NSWindow *targetNsWindow = [contentView window];
+        if (targetNsWindow == nil
+            || targetNsWindow.attachedSheet != nil
+            || (targetNsWindow.styleMask & NSWindowStyleMaskFullScreen) != 0)
+        {
+            return false;
+        }
+
+        const NSPoint windowPoint = NSMakePoint(
+            pointFromTopLeft.x(),
+            NSHeight(targetNsWindow.frame) - pointFromTopLeft.y()
+        );
+        return shouldHandleUnifiedTitleBarPoint(
+            targetNsWindow,
+            contentView,
+            window,
+            windowPoint,
+            state->isDraggableHeaderPoint
+        );
     }
 }
 

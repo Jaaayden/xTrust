@@ -460,4 +460,27 @@ if(BUILD_TESTING)
     target_include_directories(profilebackup_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(profilebackup_test Qt::Core)
     add_test(NAME profilebackup_test COMMAND profilebackup_test)
+
+    set(UNIFIED_TITLEBAR_TEST_SOURCES
+        tests/unifiedtitlebar_test.cpp
+    )
+    if(APPLE)
+        list(APPEND UNIFIED_TITLEBAR_TEST_SOURCES
+            infrastructure/platform/macappintegration_mac.mm
+        )
+    else()
+        list(APPEND UNIFIED_TITLEBAR_TEST_SOURCES
+            infrastructure/platform/macappintegration_stub.cpp
+        )
+    endif()
+    add_executable(unifiedtitlebar_test ${UNIFIED_TITLEBAR_TEST_SOURCES})
+    target_include_directories(unifiedtitlebar_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(unifiedtitlebar_test Qt::Core Qt::Gui Qt::Widgets)
+    if(APPLE)
+        target_link_libraries(unifiedtitlebar_test "-framework Cocoa" "-framework UserNotifications")
+    endif()
+    add_test(NAME unifiedtitlebar_test COMMAND unifiedtitlebar_test)
+    set_tests_properties(unifiedtitlebar_test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 endif()
