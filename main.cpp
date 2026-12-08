@@ -10,7 +10,6 @@
 #include "application/applicationconstants.h"
 #include "infrastructure/logging/applicationlogfile.h"
 #include "infrastructure/platform/macappintegration.h"
-#include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include "presentation/main/mainwindow.h"
 #include "presentation/platform/windowshortcutfilter.h"
@@ -57,17 +56,6 @@ int main(int argc, char *argv[])
     MainWindow mainWindow(&applicationLogger, &applicationLogFile);
 
     WindowShortcutFilter shortcutFilter(&app);
-#ifdef Q_OS_MACOS
-    shortcutFilter.setMinimizeHandler([](QWidget *window)
-    {
-        if (window == nullptr || ProfileManager().showDockIconEnabled())
-        {
-            return false;
-        }
-        window->hide();
-        return true;
-    });
-#endif
     app.installEventFilter(&shortcutFilter);
 
     MacAppIntegration::installReopenHandler([&mainWindow]()

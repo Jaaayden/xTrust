@@ -40,7 +40,7 @@ signals:
 
 private:
     void buildUi(const QString &displayName, bool sessionActive);
-    QWidget *createGeneralPage();
+    QWidget *createConnectionPage();
     QWidget *createAuthPage();
     QWidget *createNetworkPage();
     QWidget *createDebugPage();
@@ -68,26 +68,14 @@ private:
     QList<QPushButton *> segmentButtons;
     QStackedWidget *pageStack = nullptr;
 
-    // General tab — global appearance & behavior
-    ToggleSwitch *autoStartSwitch = nullptr;
-    ToggleSwitch *silentStartSwitch = nullptr;
-    ToggleSwitch *showTrayIconSwitch = nullptr;
-    ToggleSwitch *showDockIconSwitch = nullptr;
-    QWidget *dockIconRow = nullptr;
-
-    // General tab — profile connection & config
+    // Connection & proxy tab
     QWidget *connectionSectionContainer = nullptr;
     QWidget *profileSectionContainer = nullptr;
     ToggleSwitch *connectAfterStartSwitch = nullptr;
-    ToggleSwitch *checkUpdateAfterStartSwitch = nullptr;
     ToggleSwitch *autoSetProxySwitch = nullptr;
-    ToggleSwitch *suppressProxyOverrideWarningSwitch = nullptr;
     ToggleSwitch *autoReconnectSwitch = nullptr;
     QSpinBox *reconnectTimeSpinBox = nullptr;
     QLineEdit *systemProxyBypassLineEdit = nullptr;
-    QLabel *configVersionLabel = nullptr;
-    QPushButton *importPushButton = nullptr;
-    QPushButton *exportPushButton = nullptr;
     QPushButton *resetDefaultPushButton = nullptr;
 
     // Auth tab

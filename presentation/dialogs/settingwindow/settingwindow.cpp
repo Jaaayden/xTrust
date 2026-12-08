@@ -27,9 +27,6 @@
 
 #include "application/applicationconstants.h"
 #include "application/defaultsettings.h"
-#include "application/settingsmigrator.h"
-#include "infrastructure/platform/autostart.h"
-#include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include "presentation/dialogs/authinfowindow/authinfowindow.h"
 #include "presentation/dialogs/extrasettingwindow/extrasettingwindow.h"
@@ -288,14 +285,14 @@ SettingWindow::SettingWindow(
     setMinimumSize(580, 540);
 
     const QString effectiveTitle = !hasProfileSettings
-        ? QStringLiteral("应用设置")
+        ? QStringLiteral("当前配置")
         : (!displayName.isEmpty()
                ? displayName
                : (profileId.isEmpty() ? QStringLiteral("默认") : profileId));
     setWindowTitle(
         hasProfileSettings
-            ? QStringLiteral("偏好设置 — %1").arg(effectiveTitle)
-            : QStringLiteral("偏好设置")
+            ? QStringLiteral("配置设置 — %1").arg(effectiveTitle)
+            : QStringLiteral("配置设置")
     );
 
     wheelFilter = new WheelIgnoreFilter(this);
@@ -307,24 +304,6 @@ SettingWindow::SettingWindow(
             this, &SettingWindow::applyColorScheme);
 
     loadSettings();
-
-    // Global appearance toggles anti-lockout on macOS
-#ifdef Q_OS_MACOS
-    connect(showDockIconSwitch, &QAbstractButton::toggled, this, [this](bool checked)
-    {
-        if (!checked && !showTrayIconSwitch->isChecked())
-        {
-            showTrayIconSwitch->setChecked(true);
-        }
-    });
-    connect(showTrayIconSwitch, &QAbstractButton::toggled, this, [this](bool checked)
-    {
-        if (!checked && !showDockIconSwitch->isChecked())
-        {
-            showDockIconSwitch->setChecked(true);
-        }
-    });
-#endif
 
     // Shortcuts
     auto *applyShortcut = new QShortcut(QKeySequence::Save, this);
@@ -393,8 +372,8 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
 
     auto *titleLabel = new QLabel(
         hasProfileSettings
-            ? QStringLiteral("设置 · %1").arg(displayName)
-            : QStringLiteral("应用设置"),
+            ? QStringLiteral("配置设置 · %1").arg(displayName)
+            : QStringLiteral("配置设置"),
         headerWidget
     );
     titleLabel->setObjectName(QStringLiteral("settingsTitleLabel"));
@@ -402,8 +381,8 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
 
     auto *subtitleLabel = new QLabel(
         hasProfileSettings
-            ? QStringLiteral("调整 xTrust 全局外观与当前 VPN 配置参数")
-            : QStringLiteral("当前暂无 VPN 配置，可先在此调整全局外观与后台运行选项"),
+            ? QStringLiteral("调整当前 VPN 配置的连接、认证、网络与调试参数")
+            : QStringLiteral("当前暂无可编辑的 VPN 配置，请先新建或选择一个配置"),
         headerWidget
     );
     subtitleLabel->setObjectName(QStringLiteral("settingsSubtitleLabel"));
@@ -454,7 +433,7 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
     segmentGroup->setExclusive(true);
 
     const QStringList tabTitles = {
-        QStringLiteral("通用"),
+        QStringLiteral("连接"),
         QStringLiteral("认证"),
         QStringLiteral("网络"),
         QStringLiteral("调试")
@@ -466,7 +445,7 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
         btn->setCheckable(true);
         btn->setCursor(Qt::PointingHandCursor);
         btn->setFocusPolicy(Qt::NoFocus);
-        if (i > 0 && !hasProfileSettings)
+        if (!hasProfileSettings)
         {
             btn->setEnabled(false);
         }
@@ -486,7 +465,7 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
 
     // Stacked pages
     pageStack = new QStackedWidget(this);
-    pageStack->addWidget(createGeneralPage());
+    pageStack->addWidget(createConnectionPage());
     pageStack->addWidget(createAuthPage());
     pageStack->addWidget(createNetworkPage());
     pageStack->addWidget(createDebugPage());
@@ -525,66 +504,16 @@ void SettingWindow::buildUi(const QString &displayName, bool sessionActive)
     rootLayout->addWidget(footerWidget);
 }
 
-QWidget *SettingWindow::createGeneralPage()
+QWidget *SettingWindow::createConnectionPage()
 {
     QVBoxLayout *pageLayout = nullptr;
     QWidget *scroll = createScrollablePage(pageStack, pageLayout);
 
-    // 1. Global appearance & background
-    QVBoxLayout *appearanceLayout = nullptr;
-    addCardSection(pageLayout, QStringLiteral("外观与后台（全局）"), appearanceLayout, scroll);
-
-    autoStartSwitch = new ToggleSwitch;
-    autoStartSwitch->setObjectName(QStringLiteral("autoStartSwitch"));
-    addCardRow(
-        appearanceLayout,
-        QStringLiteral("开机自启动"),
-        QStringLiteral("登录系统时自动启动 xTrust"),
-        autoStartSwitch,
-        false
-    );
-
-    silentStartSwitch = new ToggleSwitch;
-    silentStartSwitch->setObjectName(QStringLiteral("silentStartSwitch"));
-    addCardRow(
-        appearanceLayout,
-        QStringLiteral("静默启动"),
-        QStringLiteral("启动后不弹出主窗口，直接驻留后台"),
-        silentStartSwitch
-    );
-
-    showTrayIconSwitch = new ToggleSwitch;
-    showTrayIconSwitch->setObjectName(QStringLiteral("showTrayIconSwitch"));
-#ifdef Q_OS_MACOS
-    addCardRow(
-        appearanceLayout,
-        QStringLiteral("在菜单栏显示图标"),
-        QStringLiteral("在顶部菜单栏快速切换 VPN、查看状态与唤出主窗口"),
-        showTrayIconSwitch
-    );
-
-    showDockIconSwitch = new ToggleSwitch;
-    showDockIconSwitch->setObjectName(QStringLiteral("showDockIconSwitch"));
-    dockIconRow = addCardRow(
-        appearanceLayout,
-        QStringLiteral("在 Dock 栏显示图标"),
-        QStringLiteral("关闭后仅保留菜单栏图标，关闭窗口时软件在后台持续运行"),
-        showDockIconSwitch
-    );
-#else
-    addCardRow(
-        appearanceLayout,
-        QStringLiteral("在系统托盘显示图标"),
-        QStringLiteral("关闭窗口时最小化到系统托盘继续保持 VPN 运行"),
-        showTrayIconSwitch
-    );
-#endif
-
-    // 2. Profile connection & proxy
+    // 1. Profile connection & proxy
     QVBoxLayout *connectionLayout = nullptr;
     addCardSection(
         pageLayout,
-        QStringLiteral("连接与代理（当前配置）"),
+        QStringLiteral("连接与代理"),
         connectionLayout,
         scroll,
         &connectionSectionContainer
@@ -595,18 +524,9 @@ QWidget *SettingWindow::createGeneralPage()
     addCardRow(
         connectionLayout,
         QStringLiteral("启动后自动连接"),
-        QStringLiteral("打开 xTrust 时自动启动此配置"),
+        QStringLiteral("打开 xTrust 时自动连接此配置"),
         connectAfterStartSwitch,
         false
-    );
-
-    checkUpdateAfterStartSwitch = new ToggleSwitch;
-    checkUpdateAfterStartSwitch->setObjectName(QStringLiteral("checkUpdateAfterStartSwitch"));
-    addCardRow(
-        connectionLayout,
-        QStringLiteral("自动检查更新"),
-        QStringLiteral("启动时检查 GitHub Releases 新版本"),
-        checkUpdateAfterStartSwitch
     );
 
     autoSetProxySwitch = new ToggleSwitch;
@@ -616,17 +536,6 @@ QWidget *SettingWindow::createGeneralPage()
         QStringLiteral("自动设置系统代理"),
         QStringLiteral("连接成功后自动写入系统代理配置，如使用 Surge 建议关闭"),
         autoSetProxySwitch
-    );
-
-    suppressProxyOverrideWarningSwitch = new ToggleSwitch;
-    suppressProxyOverrideWarningSwitch->setObjectName(
-        QStringLiteral("suppressProxyOverrideWarningSwitch")
-    );
-    addCardRow(
-        connectionLayout,
-        QStringLiteral("覆盖系统代理时不再提示"),
-        QStringLiteral("多配置接管系统代理时不弹窗确认"),
-        suppressProxyOverrideWarningSwitch
     );
 
     auto *reconnectControl = new QWidget;
@@ -667,42 +576,24 @@ QWidget *SettingWindow::createGeneralPage()
         StandardFieldWidth
     );
 
-    // 3. Profile file management
+    // 2. Profile reset
     QVBoxLayout *profileLayout = nullptr;
     addCardSection(
         pageLayout,
-        QStringLiteral("配置文件"),
+        QStringLiteral("配置重置"),
         profileLayout,
         scroll,
         &profileSectionContainer
     );
 
-    configVersionLabel = new QLabel;
-    configVersionLabel->setProperty("role", QStringLiteral("rowMeta"));
-    configVersionLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    resetDefaultPushButton = makeSecondaryButton(QStringLiteral("恢复默认设置"));
+    resetDefaultPushButton->setObjectName(QStringLiteral("resetDefaultPushButton"));
     addCardRow(
         profileLayout,
-        QStringLiteral("配置版本信息"),
-        QStringLiteral("用于兼容性检查与自动配置升级"),
-        configVersionLabel,
+        QStringLiteral("重置当前配置"),
+        QStringLiteral("将当前选中的 VPN 配置参数还原为默认值（不影响其他配置与全局应用设置）"),
+        resetDefaultPushButton,
         false
-    );
-
-    auto *profileButtonsWidget = new QWidget;
-    auto *profileButtonsLayout = new QHBoxLayout(profileButtonsWidget);
-    profileButtonsLayout->setContentsMargins(0, 0, 0, 0);
-    profileButtonsLayout->setSpacing(8);
-    importPushButton = makeSecondaryButton(QStringLiteral("导入..."), profileButtonsWidget);
-    exportPushButton = makeSecondaryButton(QStringLiteral("导出..."), profileButtonsWidget);
-    resetDefaultPushButton = makeSecondaryButton(QStringLiteral("恢复默认"), profileButtonsWidget);
-    profileButtonsLayout->addWidget(importPushButton);
-    profileButtonsLayout->addWidget(exportPushButton);
-    profileButtonsLayout->addWidget(resetDefaultPushButton);
-    addCardRow(
-        profileLayout,
-        QStringLiteral("配置文件管理"),
-        QStringLiteral("导出备份当前配置或从 ini 文件恢复"),
-        profileButtonsWidget
     );
 
     connect(resetDefaultPushButton, &QPushButton::clicked, this, [this]()
@@ -725,55 +616,11 @@ QWidget *SettingWindow::createGeneralPage()
             emit settingsApplied(this->profileId);
         }
     });
-    connect(importPushButton, &QPushButton::clicked, this, [this]()
-    {
-        if (settings == nullptr)
-        {
-            return;
-        }
-        const QString filename = QFileDialog::getOpenFileName(
-            this,
-            QStringLiteral("选择配置文件"),
-            QStandardPaths::writableLocation(QStandardPaths::HomeLocation),
-            QStringLiteral("Config Ini(*.ini);;All Files(*.*)")
-        );
-        if (filename.isEmpty())
-        {
-            return;
-        }
-        QSettings newSettings(filename, QSettings::IniFormat);
-        SettingsMigrator::importFrom(newSettings, *settings);
-        loadSettings();
-        emit settingsApplied(this->profileId);
-    });
-    connect(exportPushButton, &QPushButton::clicked, this, [this]()
-    {
-        if (settings == nullptr)
-        {
-            return;
-        }
-        const QString filename = QFileDialog::getSaveFileName(
-            this,
-            QStringLiteral("选择保存位置"),
-            QStandardPaths::writableLocation(QStandardPaths::HomeLocation),
-            QStringLiteral("Config Ini(*.ini);;All Files(*.*)")
-        );
-        if (filename.isEmpty())
-        {
-            return;
-        }
-        settings->sync();
-        if (QFile::exists(filename))
-        {
-            QFile::remove(filename);
-        }
-        QFile::copy(settings->fileName(), filename);
-    });
 
     if (!hasProfileSettings)
     {
-        connectionSectionContainer->hide();
-        profileSectionContainer->hide();
+        connectionSectionContainer->setEnabled(false);
+        profileSectionContainer->setEnabled(false);
     }
 
     pageLayout->addStretch(1);
@@ -1616,43 +1463,13 @@ bool SettingWindow::shouldCheckCredential() const
 
 void SettingWindow::loadSettings()
 {
-    const ProfileManager profileManager;
-    autoStartSwitch->setChecked(profileManager.autoStartEnabled());
-    silentStartSwitch->setChecked(profileManager.silentStartEnabled());
-
-    bool showTrayIcon = profileManager.showTrayIconEnabled();
-#ifdef Q_OS_MACOS
-    const bool showDockIcon = profileManager.showDockIconEnabled();
-    if (!showTrayIcon && !showDockIcon)
-    {
-        showTrayIcon = true;
-    }
-    if (showDockIconSwitch != nullptr)
-    {
-        showDockIconSwitch->setChecked(showDockIcon);
-    }
-#endif
-    showTrayIconSwitch->setChecked(showTrayIcon);
-
     if (settings == nullptr)
     {
         return;
     }
 
-    configVersionLabel->setText(
-        QStringLiteral("当前 %1  ·  程序 %2")
-            .arg(settings->value("Common/ConfigVersion").toInt())
-            .arg(ApplicationConstants::ConfigVersion)
-    );
-
     connectAfterStartSwitch->setChecked(settings->value("Common/ConnectAfterStart").toBool());
-    checkUpdateAfterStartSwitch->setChecked(
-        settings->value("Common/CheckUpdateAfterStart").toBool()
-    );
     autoSetProxySwitch->setChecked(settings->value("Common/AutoSetProxy").toBool());
-    suppressProxyOverrideWarningSwitch->setChecked(
-        settings->value("Common/SuppressProxyOverrideWarning", false).toBool()
-    );
     const bool autoReconnect = settings->value("Common/AutoReconnect").toBool();
     autoReconnectSwitch->setChecked(autoReconnect);
     reconnectTimeSpinBox->setValue(
@@ -1778,27 +1595,6 @@ void SettingWindow::loadSettings()
 
 void SettingWindow::applySettings()
 {
-    ProfileManager profileManager;
-    const bool oldAutoStart = profileManager.autoStartEnabled();
-    const bool newAutoStart = autoStartSwitch->isChecked();
-    if (oldAutoStart != newAutoStart)
-    {
-        AutoStart::setEnabled(newAutoStart);
-    }
-    profileManager.setAutoStartEnabled(newAutoStart);
-    profileManager.setSilentStartEnabled(silentStartSwitch->isChecked());
-
-    bool showTrayIcon = showTrayIconSwitch->isChecked();
-#ifdef Q_OS_MACOS
-    const bool showDockIcon = showDockIconSwitch->isChecked();
-    if (!showTrayIcon && !showDockIcon)
-    {
-        showTrayIcon = true;
-    }
-    profileManager.setShowDockIconEnabled(showDockIcon);
-#endif
-    profileManager.setShowTrayIconEnabled(showTrayIcon);
-
     if (settings == nullptr)
     {
         return;
@@ -1821,18 +1617,10 @@ void SettingWindow::applySettings()
     );
 
     settings->setValue("Common/ConnectAfterStart", connectAfterStartSwitch->isChecked());
-    settings->setValue(
-        "Common/CheckUpdateAfterStart",
-        checkUpdateAfterStartSwitch->isChecked()
-    );
     settings->setValue("Common/AutoSetProxy", autoSetProxySwitch->isChecked());
     settings->setValue("Common/ReconnectTime", reconnectTimeSpinBox->value());
     settings->setValue("Common/AutoReconnect", autoReconnectSwitch->isChecked());
     settings->setValue("Common/SystemProxyBypass", systemProxyBypassLineEdit->text());
-    settings->setValue(
-        "Common/SuppressProxyOverrideWarning",
-        suppressProxyOverrideWarningSwitch->isChecked()
-    );
 
     settings->setValue("VPN/ServerAddress", serverAddressLineEdit->text().trimmed());
     settings->setValue("VPN/ServerPort", serverPortSpinBox->value());

@@ -211,6 +211,7 @@ QPushButton#emptyProfileCreateButton {
     padding: 0 14px;
 }
 
+QPushButton#appSettingsPushButton,
 QPushButton#checkUpdatePushButton {
     min-height: 32px;
     border-width: 1px;

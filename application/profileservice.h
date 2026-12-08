@@ -35,6 +35,7 @@ public:
         const QString &requestedName,
         const QString &sourceProfileId
     );
+    QString createBlankProfile(const QString &requestedName);
     QString createAndSwitch(const QString &requestedName);
     bool renameProfile(const QString &oldId, const QString &newProfileId);
     bool renameCurrent(const QString &newProfileId);

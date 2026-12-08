@@ -100,7 +100,10 @@ QLabel[role="rowMeta"] {
 
 QDialog#SettingWindow QLineEdit,
 QDialog#SettingWindow QSpinBox,
-QDialog#SettingWindow QComboBox {
+QDialog#SettingWindow QComboBox,
+QDialog#AppSettingsWindow QLineEdit,
+QDialog#AppSettingsWindow QSpinBox,
+QDialog#AppSettingsWindow QComboBox {
     min-height: 30px;
     border-width: 1px;
     border-style: solid;
@@ -110,11 +113,13 @@ QDialog#SettingWindow QComboBox {
     outline: none;
 }
 
-QDialog#SettingWindow QComboBox {
+QDialog#SettingWindow QComboBox,
+QDialog#AppSettingsWindow QComboBox {
     padding-right: 28px;
 }
 
-QDialog#SettingWindow QComboBox::drop-down {
+QDialog#SettingWindow QComboBox::drop-down,
+QDialog#AppSettingsWindow QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: center right;
     width: 24px;
@@ -122,9 +127,24 @@ QDialog#SettingWindow QComboBox::drop-down {
     background: transparent;
 }
 
-QDialog#SettingWindow QComboBox::down-arrow {
+QDialog#SettingWindow QComboBox::down-arrow,
+QDialog#AppSettingsWindow QComboBox::down-arrow {
     width: 12px;
     height: 12px;
+}
+
+QListWidget#backupProfileListWidget {
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 8px;
+    padding: 4px;
+    font-size: 12px;
+    outline: none;
+}
+
+QListWidget#backupProfileListWidget::item {
+    border-radius: 6px;
+    padding: 6px 8px;
 }
 
 QPushButton[role="secondaryButton"],

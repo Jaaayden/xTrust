@@ -3,7 +3,9 @@
 #include <QComboBox>
 #include <QDebug>
 #include <QDir>
+#include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -13,8 +15,12 @@
 #include <QTimer>
 #include <QWheelEvent>
 
+#include <memory>
+
 #include "application/defaultsettings.h"
+#include "application/profileservice.h"
 #include "infrastructure/settings/profilemanager.h"
+#include "presentation/dialogs/appsettingswindow/appsettingswindow.h"
 #include "presentation/dialogs/extrasettingwindow/extrasettingwindow.h"
 #include "presentation/dialogs/settingwindow/settingwindow.h"
 #include "presentation/widgets/toggleswitch.h"
@@ -77,11 +83,26 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
     window->show();
     QApplication::processEvents();
 
-    if (window->findChild<ToggleSwitch *>(QStringLiteral("zjuDefaultSwitch")) != nullptr)
+    if (window->findChild<ToggleSwitch *>(QStringLiteral("zjuDefaultSwitch")) != nullptr
+        || window->findChild<ToggleSwitch *>(QStringLiteral("autoStartSwitch")) != nullptr
+        || window->findChild<ToggleSwitch *>(QStringLiteral("showTrayIconSwitch")) != nullptr
+        || window->findChild<ToggleSwitch *>(QStringLiteral("showDockIconSwitch")) != nullptr
+        || window->findChild<ToggleSwitch *>(QStringLiteral("checkUpdateAfterStartSwitch")) != nullptr
+        || window->findChild<ToggleSwitch *>(QStringLiteral("suppressProxyOverrideWarningSwitch")) != nullptr)
     {
-        qCritical() << "zjuDefaultSwitch should have been removed";
+        qCritical() << "SettingWindow should not expose global or removed switches";
         delete window;
         return false;
+    }
+
+    for (const QLabel *label : window->findChildren<QLabel *>())
+    {
+        if (label->text().contains(QStringLiteral("配置版本信息")))
+        {
+            qCritical() << "SettingWindow should not display internal ConfigVersion";
+            delete window;
+            return false;
+        }
     }
 
     auto *keepAliveSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("keepAliveSwitch"));
@@ -92,12 +113,12 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
     auto *serverPortSpinBox = window->findChild<QSpinBox *>(QStringLiteral("serverPortSpinBox"));
     auto *autoReconnectSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("autoReconnectSwitch"));
     auto *ssoAutoLoginSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("ssoAutoLoginSwitch"));
-    auto *showTraySwitch = window->findChild<ToggleSwitch *>(QStringLiteral("showTrayIconSwitch"));
+    auto *connectAfterStartSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("connectAfterStartSwitch"));
     auto *applyButton = window->findChild<QPushButton *>(QStringLiteral("applyButton"));
 
     if (!keepAliveSwitch || !keepAliveUrlEdit || !multiLineSwitch || !bestNodesSpinBox
         || !authTypeComboBox || !serverPortSpinBox || !autoReconnectSwitch || !ssoAutoLoginSwitch
-        || !showTraySwitch || !applyButton)
+        || !connectAfterStartSwitch || !applyButton)
     {
         qCritical() << "Missing expected SettingWindow controls";
         delete window;
@@ -194,6 +215,96 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
 
     autoReconnectSwitch->setChecked(true);
     ssoAutoLoginSwitch->setChecked(true);
+    connectAfterStartSwitch->setChecked(true);
+
+    int appliedCount = 0;
+    QObject::connect(window, &SettingWindow::settingsApplied, [&appliedCount](const QString &)
+    {
+        ++appliedCount;
+    });
+    applyButton->click();
+    QApplication::processEvents();
+
+    if (appliedCount != 1)
+    {
+        qCritical() << "Expected settingsApplied signal once, got:" << appliedCount;
+        delete window;
+        return false;
+    }
+
+    if (!settings.value("VPN/KeepAlive").toBool()
+        || !settings.value("Common/AutoReconnect").toBool()
+        || !settings.value("Common/ConnectAfterStart").toBool()
+        || !settings.value("VPN/SsoAutoLogin").toBool())
+    {
+        qCritical() << "Profile settings were not persisted by Apply";
+        delete window;
+        return false;
+    }
+
+    window->close();
+    QApplication::processEvents();
+    return true;
+}
+
+bool testAppSettingsWindowLoadsSavesAndBackupControls()
+{
+    const QString testConfigDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    QDir(testConfigDir).removeRecursively();
+
+    ProfileService service(std::make_unique<ProfileManager>());
+    const QString campusId = service.createBlankProfile(QStringLiteral("campus"));
+    const QString labId = service.createBlankProfile(QStringLiteral("lab"));
+    if (campusId.isEmpty() || labId.isEmpty())
+    {
+        qCritical() << "Failed to create profiles for AppSettingsWindow test";
+        return false;
+    }
+
+    auto *window = new AppSettingsWindow(&service);
+    window->show();
+    QApplication::processEvents();
+
+    auto *checkUpdateSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("checkUpdateAfterStartSwitch"));
+    auto *suppressWarningSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("suppressProxyOverrideWarningSwitch"));
+    auto *showTraySwitch = window->findChild<ToggleSwitch *>(QStringLiteral("showTrayIconSwitch"));
+    auto *backupList = window->findChild<QListWidget *>(QStringLiteral("backupProfileListWidget"));
+    auto *selectAllBtn = window->findChild<QPushButton *>(QStringLiteral("selectAllProfilesButton"));
+    auto *clearSelectionBtn = window->findChild<QPushButton *>(QStringLiteral("clearSelectionButton"));
+    auto *exportSelectedBtn = window->findChild<QPushButton *>(QStringLiteral("exportSelectedButton"));
+    auto *exportAllBtn = window->findChild<QPushButton *>(QStringLiteral("exportAllButton"));
+    auto *applyButton = window->findChild<QPushButton *>(QStringLiteral("applyButton"));
+
+    if (!checkUpdateSwitch || !suppressWarningSwitch || !showTraySwitch || !backupList
+        || !selectAllBtn || !clearSelectionBtn || !exportSelectedBtn || !exportAllBtn || !applyButton)
+    {
+        qCritical() << "AppSettingsWindow missing expected controls";
+        delete window;
+        return false;
+    }
+
+    if (backupList->count() != 2 || !exportAllBtn->isEnabled())
+    {
+        qCritical() << "AppSettingsWindow profile list should contain 2 profiles";
+        delete window;
+        return false;
+    }
+
+    clearSelectionBtn->click();
+    if (exportSelectedBtn->isEnabled())
+    {
+        qCritical() << "exportSelectedButton should disable when 0 profiles checked";
+        delete window;
+        return false;
+    }
+
+    selectAllBtn->click();
+    if (!exportSelectedBtn->isEnabled() || selectAllBtn->isEnabled())
+    {
+        qCritical() << "selectAllProfilesButton state mismatch after selecting all";
+        delete window;
+        return false;
+    }
 
 #ifdef Q_OS_MACOS
     auto *showDockSwitch = window->findChild<ToggleSwitch *>(QStringLiteral("showDockIconSwitch"));
@@ -214,32 +325,27 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
     showDockSwitch->setChecked(false);
 #endif
 
+    checkUpdateSwitch->setChecked(false);
+    suppressWarningSwitch->setChecked(true);
+
     int appliedCount = 0;
-    QObject::connect(window, &SettingWindow::settingsApplied, [&appliedCount](const QString &)
+    QObject::connect(window, &AppSettingsWindow::settingsApplied, [&appliedCount]()
     {
         ++appliedCount;
     });
     applyButton->click();
     QApplication::processEvents();
 
-    if (appliedCount != 1)
-    {
-        qCritical() << "Expected settingsApplied signal once, got:" << appliedCount;
-        delete window;
-        return false;
-    }
-
-    if (!settings.value("VPN/KeepAlive").toBool()
-        || !settings.value("Common/AutoReconnect").toBool()
-        || !settings.value("VPN/SsoAutoLogin").toBool())
-    {
-        qCritical() << "Profile settings were not persisted by Apply";
-        delete window;
-        return false;
-    }
-
-#ifdef Q_OS_MACOS
     const ProfileManager manager;
+    if (appliedCount != 1
+        || manager.checkUpdateAfterStartEnabled()
+        || !manager.suppressProxyOverrideWarningEnabled())
+    {
+        qCritical() << "Global preferences did not persist from AppSettingsWindow";
+        delete window;
+        return false;
+    }
+#ifdef Q_OS_MACOS
     if (manager.showDockIconEnabled() || !manager.showTrayIconEnabled())
     {
         qCritical() << "Global Dock/Tray appearance settings did not persist properly";
@@ -247,42 +353,6 @@ bool testSettingWindowLoadsAndSavesProfileSettings()
         return false;
     }
 #endif
-
-    window->close();
-    QApplication::processEvents();
-    return true;
-}
-
-bool testSettingWindowZeroProfileMode()
-{
-    auto *window = new SettingWindow(nullptr, nullptr, QString(), QString(), false);
-    window->show();
-    QApplication::processEvents();
-
-    auto *applyButton = window->findChild<QPushButton *>(QStringLiteral("applyButton"));
-    auto *showTraySwitch = window->findChild<ToggleSwitch *>(QStringLiteral("showTrayIconSwitch"));
-    if (applyButton == nullptr || showTraySwitch == nullptr)
-    {
-        qCritical() << "Zero-profile SettingWindow missing controls";
-        delete window;
-        return false;
-    }
-
-    QStringList appliedIds;
-    QObject::connect(window, &SettingWindow::settingsApplied, [&appliedIds](const QString &id)
-    {
-        appliedIds.append(id);
-    });
-    showTraySwitch->setChecked(true);
-    applyButton->click();
-    QApplication::processEvents();
-
-    if (appliedIds.size() != 1 || !appliedIds.first().isEmpty())
-    {
-        qCritical() << "Zero-profile SettingWindow apply failed";
-        delete window;
-        return false;
-    }
 
     window->close();
     QApplication::processEvents();
@@ -443,7 +513,7 @@ int main(int argc, char *argv[])
 
     const bool ok = testToggleSwitchBehavior()
         && testSettingWindowLoadsAndSavesProfileSettings()
-        && testSettingWindowZeroProfileMode()
+        && testAppSettingsWindowLoadsSavesAndBackupControls()
         && testDefaultSettingsHaveNoPresetServer()
         && testEasyConnectCertSavesWithoutCredentialPromptAndTrimsFields()
         && testExtraSettingWindowParsesHostsTabsAndProxyLines();

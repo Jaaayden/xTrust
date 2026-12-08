@@ -257,6 +257,41 @@ QString ProfileService::createProfileFrom(
     return newProfileId;
 }
 
+QString ProfileService::createBlankProfile(const QString &requestedName)
+{
+    if (overrideConfiguration)
+    {
+        return {};
+    }
+
+    const QString newProfileId = profileBackend->createProfile(requestedName, QString());
+    if (newProfileId.isEmpty())
+    {
+        return {};
+    }
+
+    if (QSettings *createdSettings = settingsFor(newProfileId))
+    {
+        if (!createdSettings->contains("Common/ConfigVersion"))
+        {
+            DefaultSettings::reset(*createdSettings);
+            createdSettings->sync();
+        }
+    }
+
+    if (currentId.isEmpty())
+    {
+        if (profileBackend->setActiveProfile(newProfileId))
+        {
+            currentId = newProfileId;
+            currentSettings = settingsFor(newProfileId);
+        }
+    }
+
+    emit profilesChanged();
+    return newProfileId;
+}
+
 QString ProfileService::createAndSwitch(const QString &requestedName)
 {
     const QString profileId = createProfileFrom(requestedName, currentId);

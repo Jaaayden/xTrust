@@ -144,6 +144,19 @@
        </spacer>
       </item>
       <item>
+       <widget class="QPushButton" name="appSettingsPushButton">
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
+        <property name="toolTip">
+         <string>打开 xTrust 全局应用设置与配置备份</string>
+        </property>
+        <property name="text">
+         <string>应用设置</string>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="checkUpdatePushButton">
         <property name="cursor">
          <cursorShape>PointingHandCursor</cursorShape>
@@ -717,14 +730,11 @@
     <property name="title">
      <string>文件</string>
     </property>
-    <addaction name="disableProxyAction"/>
-    <addaction name="clearClientDataAction"/>
-    <addaction name="separator"/>
-    <addaction name="trustDeviceAction"/>
-    <addaction name="untrustDeviceAction"/>
-    <addaction name="separator"/>
-    <addaction name="openLogAction"/>
     <addaction name="settingAction"/>
+    <addaction name="disableProxyAction"/>
+    <addaction name="openLogAction"/>
+    <addaction name="clearLogAction"/>
+    <addaction name="separator"/>
     <addaction name="closeWindowAction"/>
     <addaction name="exitAction"/>
    </widget>
@@ -732,6 +742,7 @@
     <property name="title">
      <string>配置</string>
     </property>
+    <addaction name="profileSettingAction"/>
     <addaction name="configurationGuideAction"/>
    </widget>
    <widget class="QMenu" name="windowMenu">
@@ -770,10 +781,23 @@
   </action>
   <action name="settingAction">
    <property name="text">
-    <string>设置</string>
+    <string>应用设置...</string>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::PreferencesRole</enum>
+   </property>
+  </action>
+  <action name="profileSettingAction">
+   <property name="text">
+    <string>当前配置设置...</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
+  </action>
+  <action name="clearLogAction">
+   <property name="text">
+    <string>清空日志</string>
    </property>
   </action>
   <action name="closeWindowAction">
@@ -838,6 +862,7 @@
   </action>
  </widget>
  <tabstops>
+  <tabstop>appSettingsPushButton</tabstop>
   <tabstop>checkUpdatePushButton</tabstop>
   <tabstop>newProfilePushButton</tabstop>
   <tabstop>disconnectAllPushButton</tabstop>

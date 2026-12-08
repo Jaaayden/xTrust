@@ -53,6 +53,14 @@ public:
 
     void setShowDockIconEnabled(bool enabled) const;
 
+    bool checkUpdateAfterStartEnabled() const;
+
+    void setCheckUpdateAfterStartEnabled(bool enabled) const;
+
+    bool suppressProxyOverrideWarningEnabled() const;
+
+    void setSuppressProxyOverrideWarningEnabled(bool enabled) const;
+
     /**
      * @brief Copies legacy app config files non-destructively when the current
      *        config root has no profiles, state.ini, or config.ini yet.

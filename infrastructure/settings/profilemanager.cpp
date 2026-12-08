@@ -240,6 +240,64 @@ void ProfileManager::setShowDockIconEnabled(bool enabled) const
     state.sync();
 }
 
+bool ProfileManager::checkUpdateAfterStartEnabled() const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    if (state.contains("Global/CheckUpdateAfterStart"))
+    {
+        return state.value("Global/CheckUpdateAfterStart", true).toBool();
+    }
+
+    const QString activeId = activeProfile();
+    const QString path = activeId.isEmpty() ? QString() : profilePath(activeId);
+    if (!path.isEmpty() && QFileInfo::exists(path))
+    {
+        const QSettings profileSettings(path, QSettings::IniFormat);
+        if (profileSettings.contains("Common/CheckUpdateAfterStart"))
+        {
+            return profileSettings.value("Common/CheckUpdateAfterStart", true).toBool();
+        }
+    }
+    return true;
+}
+
+void ProfileManager::setCheckUpdateAfterStartEnabled(bool enabled) const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    state.setValue("Global/CheckUpdateAfterStart", enabled);
+    state.sync();
+}
+
+bool ProfileManager::suppressProxyOverrideWarningEnabled() const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    if (state.contains("Global/SuppressProxyOverrideWarning"))
+    {
+        return state.value("Global/SuppressProxyOverrideWarning", false).toBool();
+    }
+
+    for (const QString &id : listProfiles())
+    {
+        const QString path = profilePath(id);
+        if (!path.isEmpty() && QFileInfo::exists(path))
+        {
+            const QSettings profileSettings(path, QSettings::IniFormat);
+            if (profileSettings.value("Common/SuppressProxyOverrideWarning", false).toBool())
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void ProfileManager::setSuppressProxyOverrideWarningEnabled(bool enabled) const
+{
+    QSettings state(statePath, QSettings::IniFormat);
+    state.setValue("Global/SuppressProxyOverrideWarning", enabled);
+    state.sync();
+}
+
 void ProfileManager::migrateLegacyAppConfig(const QString &legacyRootPath) const
 {
     if (legacyRootPath.isEmpty())

@@ -284,6 +284,7 @@ QPushButton#disconnectAllPushButton:disabled {
 }
 
 /* Secondary & Ghost Buttons */
+QPushButton#appSettingsPushButton,
 QPushButton#checkUpdatePushButton,
 QPushButton#inspectorSettingsButton,
 QPushButton#inspectorGuideButton,
@@ -294,6 +295,7 @@ QComboBox#logFilterComboBox {
     color: #F0F6FC;
 }
 
+QPushButton#appSettingsPushButton:hover,
 QPushButton#checkUpdatePushButton:hover,
 QPushButton#inspectorSettingsButton:hover,
 QPushButton#inspectorGuideButton:hover,
@@ -303,6 +305,7 @@ QComboBox#logFilterComboBox:hover {
     border-color: #3B4454;
 }
 
+QPushButton#appSettingsPushButton:pressed,
 QPushButton#checkUpdatePushButton:pressed,
 QPushButton#inspectorSettingsButton:pressed,
 QPushButton#inspectorGuideButton:pressed,
@@ -394,6 +397,7 @@ QPushButton#inspectorHttpChip:disabled {
 }
 
 /* Focus Rings */
+QPushButton#appSettingsPushButton:focus,
 QPushButton#newProfilePushButton:focus,
 QPushButton#inspectorSettingsButton:focus,
 QPushButton#inspectorGuideButton:focus,

@@ -359,6 +359,10 @@ MainWindow::MainWindow(
                 refreshLogFilterCombo();
                 refreshProfileMenu();
                 refreshTrayMenu();
+                if (appSettingsWindow != nullptr)
+                {
+                    appSettingsWindow->refreshProfilesList();
+                }
             });
 
 #ifndef Q_OS_MACOS
@@ -381,13 +385,17 @@ MainWindow::MainWindow(
     // 文件-退出
     connect(ui->exitAction, &QAction::triggered, this, &MainWindow::gracefullyQuit);
 
-    // 顶部按钮 & Inspector 快捷按钮绑定（针对当前选中的配置）
+    // 顶部按钮 & Inspector 快捷按钮绑定
     connect(ui->newProfilePushButton, &QPushButton::clicked,
             this, &MainWindow::createProfile);
-    connect(ui->settingAction, &QAction::triggered, this,
+    connect(ui->appSettingsPushButton, &QPushButton::clicked,
+            this, &MainWindow::openAppSettings);
+    connect(ui->settingAction, &QAction::triggered,
+            this, &MainWindow::openAppSettings);
+    connect(ui->profileSettingAction, &QAction::triggered, this,
             [this]() { openSettingsForProfile(selectedProfileId); });
     connect(ui->inspectorSettingsButton, &QPushButton::clicked,
-            ui->settingAction, &QAction::trigger);
+            ui->profileSettingAction, &QAction::trigger);
     connect(ui->inspectorGuideButton, &QPushButton::clicked,
             ui->configurationGuideAction, &QAction::trigger);
     connect(ui->inspectorSystemProxyButton, &QPushButton::clicked, this,
@@ -532,12 +540,7 @@ MainWindow::MainWindow(
     const bool forceConnect = qApp->arguments().contains("--connect");
     connectionUiController->connectAutoStartProfiles(forceConnect, selectedProfileId);
 
-    bool shouldCheckUpdate = true;
-    if (QSettings *defaultSettings = profileService->settingsFor(selectedProfileId))
-    {
-        shouldCheckUpdate =
-            defaultSettings->value("Common/CheckUpdateAfterStart", true).toBool();
-    }
+    const bool shouldCheckUpdate = ProfileManager().checkUpdateAfterStartEnabled();
     if (shouldCheckUpdate)
     {
         QTimer::singleShot(0, this, [this]()
@@ -652,7 +655,7 @@ bool MainWindow::isPointInDraggableHeader(const QPoint &pos) const
     const QPoint centralPos = ui->centralWidget->mapFrom(this, pos);
     if (!headerRect.isValid()
         || centralPos.y() < 0
-        || centralPos.y() > headerRect.bottom() + 6)
+        || centralPos.y() > headerRect.bottom() + 8)
     {
         return false;
     }
@@ -726,16 +729,7 @@ void MainWindow::changeEvent(QEvent *event)
         if (windowState().testFlag(Qt::WindowMinimized)
             && !(stateChangeEvent->oldState() & Qt::WindowMinimized))
         {
-#ifdef Q_OS_MACOS
-            const ProfileManager profileManager;
-            if (!profileManager.showDockIconEnabled())
-            {
-                event->ignore();
-                setWindowState(windowState() & ~Qt::WindowMinimized);
-                hide();
-                return;
-            }
-#else
+#ifndef Q_OS_MACOS
             if (ProfileManager().showTrayIconEnabled())
             {
                 event->ignore();
@@ -1324,6 +1318,7 @@ void MainWindow::refreshSelectionDependentActions()
         && !selectedActive;
 
     ui->settingAction->setEnabled(true);
+    ui->profileSettingAction->setEnabled(hasSelected);
     ui->configurationGuideAction->setEnabled(hasSelected && !selectedActive);
     ui->clearClientDataAction->setEnabled(hasSelected);
     ui->trustDeviceAction->setEnabled(hasSelected);
@@ -1439,11 +1434,8 @@ void MainWindow::refreshTrayMenu()
     trayShowAction = trayMenu->addAction(QStringLiteral("打开主窗口"));
     connect(trayShowAction, &QAction::triggered, this, &MainWindow::showAndActivate);
 
-    traySettingsAction = trayMenu->addAction(QStringLiteral("偏好设置..."));
-    connect(traySettingsAction, &QAction::triggered, this, [this]()
-    {
-        openSettingsForProfile(selectedProfileId);
-    });
+    traySettingsAction = trayMenu->addAction(QStringLiteral("应用设置..."));
+    connect(traySettingsAction, &QAction::triggered, this, &MainWindow::openAppSettings);
 
     trayCheckUpdateAction = trayMenu->addAction(QStringLiteral("检查更新"));
     connect(trayCheckUpdateAction, &QAction::triggered, this, [this]()
@@ -1467,7 +1459,10 @@ void MainWindow::setupProfileMenu()
     ui->profileMenu->addSeparator();
     toggleSelectedProfileAction = ui->profileMenu->addAction(QStringLiteral("连接当前配置"));
     disconnectAllAction = ui->profileMenu->addAction(QStringLiteral("全部断开"));
-    clearLogAction = ui->profileMenu->addAction(QStringLiteral("清空日志"));
+    ui->profileMenu->addSeparator();
+    ui->profileMenu->addAction(ui->trustDeviceAction);
+    ui->profileMenu->addAction(ui->untrustDeviceAction);
+    ui->profileMenu->addAction(ui->clearClientDataAction);
     ui->profileMenu->addSeparator();
     newProfileAction = ui->profileMenu->addAction("新建配置");
     renameProfileAction = ui->profileMenu->addAction("重命名当前选中配置");
@@ -1491,7 +1486,7 @@ void MainWindow::setupProfileMenu()
     {
         connectionUiController->disconnectAll();
     });
-    connect(clearLogAction, &QAction::triggered, this, [this]()
+    connect(ui->clearLogAction, &QAction::triggered, this, [this]()
     {
         logEntries.clear();
         ui->logPlainTextEdit->clear();
@@ -1554,13 +1549,6 @@ void MainWindow::setupWindowMenu()
     {
         QWidget *active = QApplication::activeWindow();
         QWidget *target = active != nullptr ? active : this;
-#ifdef Q_OS_MACOS
-        if (target == this && !ProfileManager().showDockIconEnabled())
-        {
-            hide();
-            return;
-        }
-#endif
         target->showMinimized();
     });
 
@@ -1619,7 +1607,7 @@ void MainWindow::setupShortcutsAndMenus()
     assignMenuShortcut(newProfileAction, QKeySequence::New, QKeySequence(Qt::CTRL | Qt::Key_N));
     assignMenuShortcut(toggleSelectedProfileAction, QKeySequence(Qt::CTRL | Qt::Key_Return));
     assignMenuShortcut(disconnectAllAction, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
-    assignMenuShortcut(clearLogAction, QKeySequence(Qt::CTRL | Qt::Key_K));
+    assignMenuShortcut(ui->clearLogAction, QKeySequence(Qt::CTRL | Qt::Key_K));
     assignMenuShortcut(minimizeWindowAction, QKeySequence(Qt::CTRL | Qt::Key_M));
 }
 
@@ -1640,13 +1628,22 @@ void MainWindow::applyAppearancePreferences(bool preserveWindowFocus)
 
 #ifdef Q_OS_MACOS
     MacAppIntegration::setStatusBarItemVisible(showTrayIcon);
-    const bool hasVisibleSetting = settingWindow != nullptr && settingWindow->isVisible();
+    const bool hasVisibleSetting =
+        (settingWindow != nullptr && settingWindow->isVisible())
+        || (appSettingsWindow != nullptr && appSettingsWindow->isVisible());
     const bool keepForeground = preserveWindowFocus && (isVisible() || hasVisibleSetting);
     MacAppIntegration::setDockIconVisible(showDockIcon, keepForeground);
     if (keepForeground)
     {
         QTimer::singleShot(0, this, [this]()
         {
+            if (appSettingsWindow != nullptr && appSettingsWindow->isVisible())
+            {
+                appSettingsWindow->raise();
+                appSettingsWindow->activateWindow();
+                MacAppIntegration::activateApplication();
+                return;
+            }
             if (settingWindow != nullptr && settingWindow->isVisible())
             {
                 settingWindow->raise();
@@ -1759,6 +1756,11 @@ void MainWindow::handleApplicationReopen()
     {
         raise();
         activateWindow();
+        if (appSettingsWindow != nullptr && appSettingsWindow->isVisible())
+        {
+            appSettingsWindow->raise();
+            appSettingsWindow->activateWindow();
+        }
         if (settingWindow != nullptr && settingWindow->isVisible())
         {
             settingWindow->raise();
@@ -1844,6 +1846,51 @@ void MainWindow::createProfile()
             "配置 \"%1\" 已创建（SOCKS5 :%2，HTTP :%3）。\n是否现在使用配置引导完成服务器与账号设置？"
         ).arg(newProfileId).arg(socksPort).arg(httpPort)
     );
+}
+
+void MainWindow::openAppSettings()
+{
+    if (appSettingsWindow != nullptr)
+    {
+        if (appSettingsWindow->isMinimized())
+        {
+            appSettingsWindow->setWindowState(appSettingsWindow->windowState() & ~Qt::WindowMinimized);
+        }
+        appSettingsWindow->refreshProfilesList();
+        appSettingsWindow->show();
+        appSettingsWindow->raise();
+        appSettingsWindow->activateWindow();
+#ifdef Q_OS_MACOS
+        MacAppIntegration::activateApplication();
+#endif
+        return;
+    }
+
+    appSettingsWindow = new AppSettingsWindow(profileService, this);
+    connect(appSettingsWindow, &AppSettingsWindow::settingsApplied, this,
+            [this]() { applyAppearancePreferences(true); });
+    connect(appSettingsWindow, &AppSettingsWindow::clearSystemProxyRequested, this,
+            [this]() { ui->disableProxyAction->trigger(); });
+    connect(appSettingsWindow, &AppSettingsWindow::profilesImported, this,
+            [this](const QStringList &importedIds)
+            {
+                if (!importedIds.isEmpty()
+                    && (selectedProfileId.isEmpty()
+                        || profileService->settingsFor(selectedProfileId) == nullptr))
+                {
+                    selectedProfileId = importedIds.first();
+                }
+                rebuildProfileCards();
+                refreshLogFilterCombo();
+                refreshProfileMenu();
+                refreshTrayMenu();
+            });
+    appSettingsWindow->show();
+    appSettingsWindow->raise();
+    appSettingsWindow->activateWindow();
+#ifdef Q_OS_MACOS
+    MacAppIntegration::activateApplication();
+#endif
 }
 
 void MainWindow::openSettingsForProfile(const QString &profileId)

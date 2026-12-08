@@ -49,6 +49,7 @@ set(SOURCE_FILES
     application/coreprocess.h
     application/connectionmanager.cpp
     application/connectionsession.cpp
+    application/profilebackup.cpp
     application/profileservice.cpp
     application/settingsmigrator.cpp
     application/systemproxysession.cpp
@@ -76,6 +77,7 @@ set(SOURCE_FILES
     presentation/platform/windowshortcutfilter.cpp
     presentation/widgets/toggleswitch.cpp
     presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
+    presentation/dialogs/appsettingswindow/appsettingswindow.cpp
     presentation/dialogs/settingwindow/settingwindow.cpp
     presentation/dialogs/loginwindow/loginwindow.cpp
     presentation/dialogs/sudowindow/sudowindow.cpp
@@ -399,12 +401,16 @@ if(BUILD_TESTING)
 
     set(SETTINGWINDOW_TEST_SOURCES
         tests/settingwindow_test.cpp
+        presentation/dialogs/appsettingswindow/appsettingswindow.cpp
         presentation/dialogs/settingwindow/settingwindow.cpp
         presentation/dialogs/extrasettingwindow/extrasettingwindow.cpp
         presentation/dialogs/authinfowindow/authinfowindow.cpp
         presentation/widgets/toggleswitch.cpp
         presentation/presentationhelpers.cpp
         application/defaultsettings.cpp
+        application/profilebackup.cpp
+        application/profileservice.cpp
+        core/connectionconflict.cpp
         infrastructure/settings/profilemanager.cpp
         infrastructure/platform/autostart.cpp
         infrastructure/storage/applicationpaths.cpp
@@ -444,4 +450,14 @@ if(BUILD_TESTING)
     set_tests_properties(profilecardwidget_test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     )
+
+    add_executable(profilebackup_test
+        tests/profilebackup_test.cpp
+        application/profilebackup.cpp
+        application/settingsmigrator.cpp
+        application/defaultsettings.cpp
+    )
+    target_include_directories(profilebackup_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(profilebackup_test Qt::Core)
+    add_test(NAME profilebackup_test COMMAND profilebackup_test)
 endif()

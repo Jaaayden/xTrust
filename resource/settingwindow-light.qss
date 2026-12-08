@@ -1,4 +1,5 @@
-QDialog#SettingWindow {
+QDialog#SettingWindow,
+QDialog#AppSettingsWindow {
     background: #FFFFFF;
     color: #101828;
 }
@@ -81,7 +82,10 @@ QLabel[role="rowMeta"] {
 
 QDialog#SettingWindow QLineEdit,
 QDialog#SettingWindow QSpinBox,
-QDialog#SettingWindow QComboBox {
+QDialog#SettingWindow QComboBox,
+QDialog#AppSettingsWindow QLineEdit,
+QDialog#AppSettingsWindow QSpinBox,
+QDialog#AppSettingsWindow QComboBox {
     background: #FFFFFF;
     border-color: #D9DDE3;
     color: #101828;
@@ -89,13 +93,19 @@ QDialog#SettingWindow QComboBox {
 
 QDialog#SettingWindow QLineEdit:focus,
 QDialog#SettingWindow QSpinBox:focus,
-QDialog#SettingWindow QComboBox:focus {
+QDialog#SettingWindow QComboBox:focus,
+QDialog#AppSettingsWindow QLineEdit:focus,
+QDialog#AppSettingsWindow QSpinBox:focus,
+QDialog#AppSettingsWindow QComboBox:focus {
     border-color: #2563EB;
 }
 
 QDialog#SettingWindow QLineEdit:disabled,
 QDialog#SettingWindow QSpinBox:disabled,
-QDialog#SettingWindow QComboBox:disabled {
+QDialog#SettingWindow QComboBox:disabled,
+QDialog#AppSettingsWindow QLineEdit:disabled,
+QDialog#AppSettingsWindow QSpinBox:disabled,
+QDialog#AppSettingsWindow QComboBox:disabled {
     background: #F2F4F7;
     border-color: #E4E7EC;
     color: #98A2B3;
@@ -109,8 +119,24 @@ QComboBox QAbstractItemView {
     selection-color: #1D4ED8;
 }
 
-QDialog#SettingWindow QComboBox::down-arrow {
+QDialog#SettingWindow QComboBox::down-arrow,
+QDialog#AppSettingsWindow QComboBox::down-arrow {
     image: url(:/resource/chevron-down-light.png);
+}
+
+QListWidget#backupProfileListWidget {
+    background: #FFFFFF;
+    border-color: #D9DDE3;
+    color: #101828;
+}
+
+QListWidget#backupProfileListWidget::item:hover {
+    background: #F2F4F7;
+}
+
+QListWidget#backupProfileListWidget::item:selected {
+    background: #EFF6FF;
+    color: #101828;
 }
 
 QPushButton[role="secondaryButton"],

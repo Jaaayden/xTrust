@@ -14,6 +14,7 @@
 #include <QString>
 #include <QUuid>
 #include <QWidget>
+#include <QWindow>
 
 #include <cmath>
 #include <memory>
@@ -374,30 +375,8 @@ void configureUnifiedTitleBar(
             return;
         }
 
-        NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
-        if (view == nil)
-        {
-            return;
-        }
-
-        NSWindow *nsWindow = [view window];
-        if (nsWindow == nil)
-        {
-            return;
-        }
-
-        if ((nsWindow.styleMask & NSWindowStyleMaskFullSizeContentView) == 0)
-        {
-            nsWindow.styleMask |= NSWindowStyleMaskFullSizeContentView;
-        }
-        nsWindow.titlebarAppearsTransparent = YES;
-        nsWindow.titleVisibility = NSWindowTitleHidden;
-        nsWindow.movable = YES;
-        if (@available(macOS 11.0, *))
-        {
-            nsWindow.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-        }
-
+        // Always register the hit-test callback and monitor even before show(),
+        // because [view window] is nil in Qt 6 until the widget becomes visible.
         auto &state = g_unifiedTitleBars[window];
         if (!state)
         {
@@ -431,7 +410,6 @@ void configureUnifiedTitleBar(
                     QWidget *targetWidget = locked->widget.data();
                     if (targetWidget == nullptr
                         || !targetWidget->isVisible()
-                        || targetWidget->internalWinId() == 0
                         || !locked->isDraggableHeaderPoint)
                     {
                         return event;
@@ -443,8 +421,17 @@ void configureUnifiedTitleBar(
                         return event;
                     }
 
-                    NSView *contentView =
-                        (__bridge NSView *)reinterpret_cast<void *>(targetWidget->internalWinId());
+                    WId wid = targetWidget->internalWinId();
+                    if (wid == 0 && targetWidget->windowHandle() != nullptr)
+                    {
+                        wid = targetWidget->windowHandle()->winId();
+                    }
+                    if (wid == 0)
+                    {
+                        return event;
+                    }
+
+                    NSView *contentView = (__bridge NSView *)reinterpret_cast<void *>(wid);
                     if (contentView == nil)
                     {
                         return event;
@@ -472,9 +459,9 @@ void configureUnifiedTitleBar(
                     const int qtX = static_cast<int>(std::lround(localPt.x));
                     const int qtY = static_cast<int>(std::lround(qtRawY));
 
-                    if (qtX < 5
-                        || qtY < 5
-                        || qtX > targetWidget->width() - 5
+                    if (qtX < 3
+                        || qtY < 3
+                        || qtX > targetWidget->width() - 3
                         || qtY >= targetWidget->height())
                     {
                         return event;
@@ -495,14 +482,7 @@ void configureUnifiedTitleBar(
                         }
                         if ([action isEqualToString:@"Minimize"])
                         {
-                            if (g_hasDesiredDockPolicy && !g_desiredDockIconVisible)
-                            {
-                                targetWidget->hide();
-                            }
-                            else
-                            {
-                                [targetNsWindow performMiniaturize:nil];
-                            }
+                            [targetNsWindow performMiniaturize:nil];
                             return nil;
                         }
                         [targetNsWindow performZoom:nil];
@@ -526,6 +506,35 @@ void configureUnifiedTitleBar(
                     return event;
                 }
             }];
+        }
+
+        WId wid = window->internalWinId();
+        if (wid == 0 && window->windowHandle() != nullptr)
+        {
+            wid = window->windowHandle()->winId();
+        }
+        if (wid == 0)
+        {
+            return;
+        }
+
+        NSView *view = (__bridge NSView *)reinterpret_cast<void *>(wid);
+        NSWindow *nsWindow = view != nil ? [view window] : nil;
+        if (nsWindow == nil)
+        {
+            return;
+        }
+
+        if ((nsWindow.styleMask & NSWindowStyleMaskFullSizeContentView) == 0)
+        {
+            nsWindow.styleMask |= NSWindowStyleMaskFullSizeContentView;
+        }
+        nsWindow.titlebarAppearsTransparent = YES;
+        nsWindow.titleVisibility = NSWindowTitleHidden;
+        nsWindow.movable = YES;
+        if (@available(macOS 11.0, *))
+        {
+            nsWindow.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         }
     }
 }

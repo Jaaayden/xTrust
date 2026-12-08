@@ -14,6 +14,7 @@
 #include "application/profileservice.h"
 #include "application/systemproxysession.h"
 #include "presentation/coordinators/authdialogcoordinator.h"
+#include "presentation/dialogs/appsettingswindow/appsettingswindow.h"
 #include "presentation/dialogs/settingwindow/settingwindow.h"
 #include "presentation/main/mainwindowcoordinator.h"
 
@@ -109,6 +110,7 @@ private:
 
     void selectProfile(const QString &profileId);
     void createProfile();
+    void openAppSettings();
     void openSettingsForProfile(const QString &profileId);
     void openConfigurationGuideForProfile(const QString &profileId);
     void promptConfigurationGuide(
@@ -135,7 +137,6 @@ private:
     QAction *trayCloseAction = nullptr;
     QAction *toggleSelectedProfileAction = nullptr;
     QAction *disconnectAllAction = nullptr;
-    QAction *clearLogAction = nullptr;
     QAction *newProfileAction = nullptr;
     QAction *renameProfileAction = nullptr;
     QAction *deleteProfileAction = nullptr;
@@ -171,6 +172,7 @@ private:
     bool headerManualDragActive = false;
     QPoint headerManualDragOffset;
 
+    QPointer<AppSettingsWindow> appSettingsWindow;
     QPointer<SettingWindow> settingWindow;
 };
 

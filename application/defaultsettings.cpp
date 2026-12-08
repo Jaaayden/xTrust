@@ -11,7 +11,6 @@ void DefaultSettings::reset(QSettings &settings)
     settings.setValue("Credential/TOTPSecret", "");
 
     settings.setValue("Common/ConnectAfterStart", false);
-    settings.setValue("Common/CheckUpdateAfterStart", false);
     settings.setValue("Common/AutoSetProxy", false);
     settings.setValue("Common/ReconnectTime", 1);
     settings.setValue("Common/AutoReconnect", false);

@@ -15,6 +15,7 @@
 #include "core/connectionconflict.h"
 #include "infrastructure/coreprocess/coreexecutable.h"
 #include "infrastructure/platform/privileges.h"
+#include "infrastructure/settings/profilemanager.h"
 #include "infrastructure/settings/settingsprofileloader.h"
 #include "presentation/coordinators/authdialogcoordinator.h"
 
@@ -456,12 +457,13 @@ void ConnectionUiController::enableSystemProxyFor(
                 return;
             }
 
-            if (!skipExternalConflictPrompt
-                && conflict
-                && !currentSettings->value(
+            const bool suppressWarning =
+                ProfileManager().suppressProxyOverrideWarningEnabled()
+                || currentSettings->value(
                     "Common/SuppressProxyOverrideWarning",
                     false
-                ).toBool())
+                ).toBool();
+            if (!skipExternalConflictPrompt && conflict && !suppressWarning)
             {
                 QMessageBox messageBox(
                     QMessageBox::Warning,
@@ -479,11 +481,7 @@ void ConnectionUiController::enableSystemProxyFor(
                 }
                 if (dontShowCheckBox->isChecked())
                 {
-                    currentSettings->setValue(
-                        "Common/SuppressProxyOverrideWarning",
-                        true
-                    );
-                    currentSettings->sync();
+                    ProfileManager().setSuppressProxyOverrideWarningEnabled(true);
                 }
             }
             else if (conflict && !skipExternalConflictPrompt)
