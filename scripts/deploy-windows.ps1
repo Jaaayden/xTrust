@@ -21,13 +21,13 @@ Copy-Item -Path "../$BuildDir/Release/$TargetName.exe" -Destination .
 # Run windeployqt
 & windeployqt.exe "$TargetName.exe"
 
-# Download and extract zju-connect
-$ZjuReleasePath = if ($Nightly -eq "true") { "download/nightly" } else { "latest/download" }
-$ZjuUrl = "https://github.com/Mythologyli/zju-connect/releases/$ZjuReleasePath/zju-connect-windows-$Architecture.zip"
-$ZjuZipPath = "zju-connect-windows-$Architecture.zip"
-Invoke-WebRequest -Uri $ZjuUrl -OutFile $ZjuZipPath
-Expand-Archive -Path $ZjuZipPath -DestinationPath . -Force
-Remove-Item -Path $ZjuZipPath
+# Download and extract xtrust-core
+$CoreReleasePath = if ($Nightly -eq "true") { "download/nightly" } else { "latest/download" }
+$CoreUrl = "https://github.com/Jaaayden/xtrust-core/releases/$CoreReleasePath/xtrust-core-windows-$Architecture.zip"
+$CoreZipPath = "xtrust-core-windows-$Architecture.zip"
+Invoke-WebRequest -Uri $CoreUrl -OutFile $CoreZipPath
+Expand-Archive -Path $CoreZipPath -DestinationPath . -Force
+Remove-Item -Path $CoreZipPath
 
 # Copy additional files
 Copy-Item -Path "../libs/wintun/bin/$Architecture/wintun.dll" -Destination .

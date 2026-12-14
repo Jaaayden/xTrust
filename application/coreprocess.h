@@ -33,6 +33,7 @@ signals:
     void askSudoPass();
     void started();
     void connectionEstablished();
+    void tunnelHealthChanged(bool healthy, const QString &reason);
     void finished();
 };
 

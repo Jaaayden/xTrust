@@ -14,6 +14,7 @@ bool ConnectionSessionState::isActive() const
 {
     return currentState == ConnectionState::Starting
         || currentState == ConnectionState::Running
+        || currentState == ConnectionState::Degraded
         || currentState == ConnectionState::Stopping
         || currentState == ConnectionState::Reconnecting;
 }
@@ -50,6 +51,21 @@ void ConnectionSessionState::connectionEstablished()
     }
 }
 
+bool ConnectionSessionState::setTunnelHealthy(bool healthy)
+{
+    if (currentState == ConnectionState::Running && !healthy)
+    {
+        currentState = ConnectionState::Degraded;
+        return true;
+    }
+    if (currentState == ConnectionState::Degraded && healthy)
+    {
+        currentState = ConnectionState::Running;
+        return true;
+    }
+    return false;
+}
+
 void ConnectionSessionState::recordError(CoreError error)
 {
     if (currentError == CoreError::NONE)
@@ -66,7 +82,9 @@ bool ConnectionSessionState::requestStop()
         currentState = ConnectionState::Disconnected;
         return false;
     }
-    if (currentState == ConnectionState::Starting || currentState == ConnectionState::Running)
+    if (currentState == ConnectionState::Starting
+        || currentState == ConnectionState::Running
+        || currentState == ConnectionState::Degraded)
     {
         currentState = ConnectionState::Stopping;
         return true;
@@ -76,7 +94,8 @@ bool ConnectionSessionState::requestStop()
 
 ProcessFinishAction ConnectionSessionState::processFinished()
 {
-    const bool connectionWasEstablished = currentState == ConnectionState::Running;
+    const bool connectionWasEstablished =
+        currentState == ConnectionState::Running || currentState == ConnectionState::Degraded;
     if (desiredConnected
         && reconnectPolicy.enabled
         && isReconnectable(currentError))

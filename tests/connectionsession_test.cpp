@@ -217,6 +217,50 @@ bool authExpiredWithAutoReconnectSchedulesReconnect()
     }
     return true;
 }
+
+bool tunnelHealthChangesUpdateSessionStateAndForwardSignal()
+{
+    auto *coreProcess = new FakeCoreProcess();
+    ConnectionSession session(coreProcess);
+    ConnectionProfile profile;
+
+    int healthSignals = 0;
+    bool lastHealthy = true;
+    QString lastReason;
+    QObject::connect(
+        &session,
+        &ConnectionSession::tunnelHealthChanged,
+        [&](bool healthy, const QString &reason)
+        {
+            ++healthSignals;
+            lastHealthy = healthy;
+            lastReason = reason;
+        }
+    );
+
+    session.start(profile, {});
+    coreProcess->establishConnection();
+    emit coreProcess->tunnelHealthChanged(false, QStringLiteral("keepalive_failed"));
+    if (session.state() != ConnectionState::Degraded
+        || healthSignals != 1
+        || lastHealthy
+        || lastReason != QLatin1String("keepalive_failed"))
+    {
+        qCritical() << "tunnelHealthChangesUpdateSessionStateAndForwardSignal failed on degrade";
+        return false;
+    }
+
+    emit coreProcess->tunnelHealthChanged(true, QStringLiteral("keepalive_ok"));
+    if (session.state() != ConnectionState::Running
+        || healthSignals != 2
+        || !lastHealthy
+        || lastReason != QLatin1String("keepalive_ok"))
+    {
+        qCritical() << "tunnelHealthChangesUpdateSessionStateAndForwardSignal failed on recover";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -227,5 +271,6 @@ int main(int argc, char *argv[])
         && emptySudoPasswordStopsTheSession()
         && cancelledInteractiveInputSubmitsNewlineBeforeStopping()
         && authExpiredWhileRunningStopsCoreAndMarksInterrupted()
-        && authExpiredWithAutoReconnectSchedulesReconnect() ? 0 : 1;
+        && authExpiredWithAutoReconnectSchedulesReconnect()
+        && tunnelHealthChangesUpdateSessionStateAndForwardSignal() ? 0 : 1;
 }

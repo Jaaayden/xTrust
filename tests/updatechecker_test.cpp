@@ -134,9 +134,19 @@ bool parsesFullReleaseInfo()
 }
 bool parsesCoreVersionOutput()
 {
+    if (CoreExecutable::parseVersionOutput("xTrust Core v1.0.0\n", {}) != QStringLiteral("1.0.0"))
+    {
+        qCritical() << "parsesCoreVersionOutput failed for xTrust Core release output";
+        return false;
+    }
+    if (CoreExecutable::parseVersionOutput("xTrust Core dev-abc1234\n", {}) != QStringLiteral("dev-abc1234"))
+    {
+        qCritical() << "parsesCoreVersionOutput failed for xTrust Core dev output";
+        return false;
+    }
     if (CoreExecutable::parseVersionOutput("ZJU Connect v1.3.1\n", {}) != QStringLiteral("1.3.1"))
     {
-        qCritical() << "parsesCoreVersionOutput failed for valid output";
+        qCritical() << "parsesCoreVersionOutput failed for legacy output";
         return false;
     }
 

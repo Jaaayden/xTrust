@@ -1,5 +1,9 @@
 #include "coreoutputparser.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+
 CoreOutputEvent CoreOutputParser::parse(const QString &output)
 {
     if (output.contains("SUDO_ASK_PASS"))
@@ -72,7 +76,9 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
     {
         return CoreOutputEvent::AuthNotAvailable;
     }
-    if (output.contains("invalid SID") || output.contains("l3-tunnel tunnel auth failed:"))
+    if (output.contains("invalid SID")
+        || output.contains("l3-tunnel tunnel auth failed:")
+        || output.contains("aTrust session maintenance failed:"))
     {
         return CoreOutputEvent::AuthExpired;
     }
@@ -85,6 +91,44 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
         return CoreOutputEvent::CorePanic;
     }
     return CoreOutputEvent::None;
+}
+
+bool CoreOutputParser::tryParseEvent(const QString &line, CoreStructuredEvent &outEvent)
+{
+    const QString trimmed = line.trimmed();
+    const QLatin1String prefix("XTRUST_EVENT ");
+    if (!trimmed.startsWith(prefix))
+    {
+        return false;
+    }
+
+    const QByteArray jsonBytes = trimmed.mid(prefix.size()).toUtf8();
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(jsonBytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+    {
+        return false;
+    }
+
+    const QJsonObject object = document.object();
+    const QString type = object.value(QStringLiteral("type")).toString();
+    if (type.isEmpty())
+    {
+        return false;
+    }
+
+    CoreStructuredEvent parsed;
+    parsed.type = type;
+    parsed.healthy = object.value(QStringLiteral("healthy")).toBool(false);
+    parsed.state = object.value(QStringLiteral("state")).toString();
+    parsed.reason = object.value(QStringLiteral("reason")).toString();
+    parsed.detail = object.value(QStringLiteral("detail")).toString();
+    parsed.node = object.value(QStringLiteral("node")).toString();
+    parsed.scoreMs = object.value(QStringLiteral("score_ms")).toInteger(-1);
+    parsed.preserved = object.value(QStringLiteral("preserved")).toBool(false);
+    parsed.consecutiveFailures = object.value(QStringLiteral("consecutive_failures")).toInt(0);
+    outEvent = parsed;
+    return true;
 }
 
 QString CoreOutputParser::graphCaptchaFile(const QString &output)

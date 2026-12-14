@@ -13,10 +13,10 @@ on:
         type: boolean
         default: true
         description: "Nightly Build"
-      zju_connect_nightly:
+      core_nightly:
         type: boolean
         default: false
-        description: "Use nightly zju-connect"
+        description: "Use nightly xtrust-core"
       version:
         type: string
         default: ''
@@ -101,7 +101,7 @@ jobs:
       - name: Download and copy files
         shell: pwsh
         run: |
-          .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "amd64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}
+          .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "amd64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}
           Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
 
       - name: Upload artifact
@@ -151,7 +151,7 @@ jobs:
       - name: Download and copy files
         shell: pwsh
         run: |
-          .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "arm64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}
+          .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "arm64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}
           Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
 
       - name: Upload artifact
@@ -209,7 +209,7 @@ jobs:
         env:
           NIGHTLY_BUILD: ${{ github.event_name != 'release' && (inputs.nightly || inputs.version == '') }}
           RELEASE_VERSION: ${{ inputs.version || github.event.release.tag_name }}
-          ZJU_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}
+          CORE_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CERT_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -232,7 +232,7 @@ jobs:
               cmake -DNIGHTLY_BUILD=OFF -DREL_VER="${RELEASE_VERSION#v}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="${CMAKE_ARCH}" -S . -B "$BUILD_DIR"
             fi
             cmake --build "$BUILD_DIR" --target "${TARGET_NAME}" --parallel "$CPU_COUNT"
-            ./scripts/deploy-macos.sh "${TARGET_NAME}" "$BUILD_DIR" "${CMAKE_ARCH}" "${ZJU_NIGHTLY}"
+            ./scripts/deploy-macos.sh "${TARGET_NAME}" "$BUILD_DIR" "${CMAKE_ARCH}" "${CORE_NIGHTLY}"
             echo "::endgroup::"
 
             echo "::group::Sign, package, and notarize ${ARCHIVE_NAME}.dmg"
@@ -323,7 +323,7 @@ jobs:
 
       - name: Download and copy files
         run: |
-          ./scripts/deploy-linux.sh "${{ env.TARGET_NAME }}" "${{ env.DISPLAY_NAME }}" "build" "x86_64" "${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}"
+          ./scripts/deploy-linux.sh "${{ env.TARGET_NAME }}" "${{ env.DISPLAY_NAME }}" "build" "x86_64" "${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}"
           mv *.AppImage ${{ env.ARCHIVE_NAME }}.AppImage
 
       - name: Upload artifact
@@ -376,7 +376,7 @@ jobs:
 
       - name: Download and copy files
         run: |
-          ./scripts/deploy-linux.sh "${{ env.TARGET_NAME }}" "${{ env.DISPLAY_NAME }}" "build" "arm64" "${{ github.event_name == 'workflow_dispatch' && inputs.zju_connect_nightly }}"
+          ./scripts/deploy-linux.sh "${{ env.TARGET_NAME }}" "${{ env.DISPLAY_NAME }}" "build" "arm64" "${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}"
           mv *.AppImage ${{ env.ARCHIVE_NAME }}.AppImage
 
       - name: Upload artifact

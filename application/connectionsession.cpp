@@ -23,7 +23,8 @@ ConnectionSession::ConnectionSession(CoreProcess *coreProcess, QObject *parent)
         sessionState.recordError(error);
         if (error == CoreError::AUTH_EXPIRED
             && !hadError
-            && sessionState.state() == ConnectionState::Running)
+            && (sessionState.state() == ConnectionState::Running
+                || sessionState.state() == ConnectionState::Degraded))
         {
             this->coreProcess->stop();
         }
@@ -37,6 +38,15 @@ ConnectionSession::ConnectionSession(CoreProcess *coreProcess, QObject *parent)
         sessionState.connectionEstablished();
         emit stateChanged(sessionState.state());
     });
+    connect(coreProcess, &CoreProcess::tunnelHealthChanged, this,
+            [this](bool healthy, const QString &reason)
+            {
+                if (sessionState.setTunnelHealthy(healthy))
+                {
+                    emit stateChanged(sessionState.state());
+                }
+                emit tunnelHealthChanged(healthy, reason);
+            });
     connect(coreProcess, &CoreProcess::finished,
             this, &ConnectionSession::handleCoreFinished);
     connect(&reconnectTimer, &QTimer::timeout, this, [this]()

@@ -58,14 +58,14 @@ void appendOption(QStringList &arguments, const QString &name, const QString &va
     }
 }
 
-QString environmentVariableName(const QString &option)
+QString environmentVariableName(const QString &option, const QString &prefix = QStringLiteral("XTRUST_CORE_"))
 {
     QString name = option;
     while (name.startsWith('-'))
     {
         name.remove(0, 1);
     }
-    return "ZJU_CONNECT_" + name.replace('-', '_').toUpper();
+    return prefix + name.replace('-', '_').toUpper();
 }
 
 void appendSensitiveOption(
@@ -103,7 +103,12 @@ CoreCommand CoreCommandBuilder::build(const ConnectionProfile &profile, const Co
         environmentVariableName("-password"),
         environmentVariableName("-totp-secret"),
         environmentVariableName("-cert-file"),
-        environmentVariableName("-cert-password")
+        environmentVariableName("-cert-password"),
+        environmentVariableName("-username", QStringLiteral("ZJU_CONNECT_")),
+        environmentVariableName("-password", QStringLiteral("ZJU_CONNECT_")),
+        environmentVariableName("-totp-secret", QStringLiteral("ZJU_CONNECT_")),
+        environmentVariableName("-cert-file", QStringLiteral("ZJU_CONNECT_")),
+        environmentVariableName("-cert-password", QStringLiteral("ZJU_CONNECT_"))
     };
 
     if (profile.credentials.passAsArguments)
@@ -228,6 +233,11 @@ CoreCommand CoreCommandBuilder::build(const ConnectionProfile &profile, const Co
     appendOption(arguments, "-debug-tls-log-file", runtimePaths.debugTlsLogFile);
 
     appendOption(arguments, "-socks-bind", profile.proxy.socksBind);
+    if (!profile.proxy.socksBind.trimmed().isEmpty())
+    {
+        arguments << "-health-check-domain" << QStringLiteral("xtrust.health.invalid");
+    }
+    arguments << QStringLiteral("-event-json");
     appendOption(arguments, "-http-bind", profile.proxy.httpBind);
     appendOption(arguments, "-shadowsocks-url", profile.proxy.shadowsocksUrl);
     appendOption(arguments, "-dial-direct-proxy", profile.proxy.dialDirectProxy);

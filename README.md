@@ -6,7 +6,7 @@
 
 面向深信服 **aTrust** 的跨平台开源 VPN 客户端（同时兼容 **EasyConnect**）
 
-基于 Qt 6 与 [`zju-connect`](https://github.com/Mythologyli/zju-connect) 核心构建，支持多配置并发、Web SSO 静默登录与零流量代理测活。
+基于 Qt 6 与 [`xtrust-core`](https://github.com/Jaaayden/xtrust-core)（源自 `zju-connect`）核心构建，支持多配置并发、Web SSO 静默登录与零流量代理测活。
 
 [![Build](https://github.com/Jaaayden/xTrust/actions/workflows/build.yml/badge.svg)](https://github.com/Jaaayden/xTrust/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Jaaayden/xTrust)](https://github.com/Jaaayden/xTrust/releases)
@@ -109,7 +109,7 @@ xTrust = socks5, 127.0.0.1, 11080, test-url=http://xtrust.health.invalid/
 
 - CMake >= 3.12 与支持 C++17 的编译器
 - Qt 6 >= 6.5（CI 使用 `6.10.3`）：需包含 `Core`、`Concurrent`、`Gui`、`Widgets`、`Network`；Windows 与 Linux 还需 `WebEngineWidgets`、`WebChannel`（macOS 直接链接原生 `WebKit`、`Cocoa` 与 `UserNotifications` 框架）
-- 运行时核心：[`zju-connect`](https://github.com/Mythologyli/zju-connect) 可执行文件，放置在 `xTrust` 同级目录（macOS 为 `xTrust.app/Contents/MacOS/`）或系统 `PATH` 中；各平台打包脚本位于 [`scripts/`](scripts/)。
+- 运行时核心：[`xtrust-core`](https://github.com/Jaaayden/xtrust-core) 可执行文件，放置在 `xTrust` 同级目录（macOS 为 `xTrust.app/Contents/MacOS/`）或系统 `PATH` 中；各平台打包脚本位于 [`scripts/`](scripts/)。
 
 ### 编译与测试
 
@@ -125,7 +125,7 @@ xTrust 采用轻量级分层架构，按职责划分为四个主要层级，并�
 
 - `core/`：连接领域模型、冲突检测与会话状态机，不依赖界面与平台实现
 - `application/`：连接会话管理、多配置调度、系统代理会话与配置迁移等应用服务
-- `infrastructure/`：`QProcess`、`QSettings`、平台集成、日志、SOCKS5 健康代理与更新校验等实现
+- `infrastructure/`：`QProcess`、`QSettings`、平台集成、日志与更新校验等实现
 - `presentation/`：Qt Widgets 主界面、设置弹窗及各 Coordinator
 - `tests/`：基于 CTest 的单元测试与界面无头测试
 

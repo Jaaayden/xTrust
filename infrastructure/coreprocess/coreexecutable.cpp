@@ -9,10 +9,24 @@
 
 QString CoreExecutable::path()
 {
-    const QString fileName =
-        QSysInfo::productType() == "windows" ? "zju-connect.exe" : "zju-connect";
-    const QString bundledPath = QCoreApplication::applicationDirPath() + "/" + fileName;
-    return QFileInfo::exists(bundledPath) ? bundledPath : fileName;
+    const bool isWindows = QSysInfo::productType() == "windows";
+    const QString primaryName = isWindows ? QStringLiteral("xtrust-core.exe")
+                                          : QStringLiteral("xtrust-core");
+    const QString bundledPrimary = QCoreApplication::applicationDirPath() + "/" + primaryName;
+    if (QFileInfo::exists(bundledPrimary))
+    {
+        return bundledPrimary;
+    }
+
+    const QString legacyName = isWindows ? QStringLiteral("zju-connect.exe")
+                                         : QStringLiteral("zju-connect");
+    const QString bundledLegacy = QCoreApplication::applicationDirPath() + "/" + legacyName;
+    if (QFileInfo::exists(bundledLegacy))
+    {
+        return bundledLegacy;
+    }
+
+    return primaryName;
 }
 
 QString CoreExecutable::parseVersionOutput(const QByteArray &stdOut, const QByteArray &stdErr)
@@ -22,13 +36,25 @@ QString CoreExecutable::parseVersionOutput(const QByteArray &stdOut, const QByte
         throw std::runtime_error(stdErr.constData());
     }
 
-    const QString output = QString::fromUtf8(stdOut);
-    const QString prefix("ZJU Connect v");
-    if (!output.startsWith(prefix))
+    const QString output = QString::fromUtf8(stdOut).trimmed();
+    const QStringList prefixes{
+        QStringLiteral("xTrust Core v"),
+        QStringLiteral("xTrust Core "),
+        QStringLiteral("ZJU Connect v"),
+    };
+    for (const QString &prefix : prefixes)
     {
-        throw std::runtime_error("无法解析核心版本号");
+        if (output.startsWith(prefix))
+        {
+            const QString version = output.mid(prefix.size()).trimmed();
+            if (!version.isEmpty())
+            {
+                return version;
+            }
+        }
     }
-    return output.mid(prefix.size()).trimmed();
+
+    throw std::runtime_error("无法解析核心版本号");
 }
 
 QString CoreExecutable::version(QObject *parent)

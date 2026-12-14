@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QtGlobal>
 
 enum class CoreOutputEvent
 {
@@ -29,10 +30,25 @@ enum class CoreOutputEvent
     CorePanic,
 };
 
+struct CoreStructuredEvent
+{
+    QString type;
+    bool healthy = false;
+    QString state;
+    QString reason;
+    QString detail;
+    QString node;
+    qint64 scoreMs = -1;
+    bool preserved = false;
+    int consecutiveFailures = 0;
+};
+
 class CoreOutputParser
 {
 public:
     static CoreOutputEvent parse(const QString &output);
+
+    static bool tryParseEvent(const QString &line, CoreStructuredEvent &outEvent);
 
     static bool hasInteractivePrompt(const QByteArray &output);
 

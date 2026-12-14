@@ -164,8 +164,10 @@ QMenu::separator {
 
 #profileCardStatusDot[connectionState="starting"],
 #profileCardStatusDot[connectionState="reconnecting"],
+#profileCardStatusDot[connectionState="degraded"],
 #inspectorStatusDot[connectionState="starting"],
-#inspectorStatusDot[connectionState="reconnecting"] {
+#inspectorStatusDot[connectionState="reconnecting"],
+#inspectorStatusDot[connectionState="degraded"] {
     background: #FBBF24;
 }
 
@@ -191,8 +193,10 @@ QMenu::separator {
 
 #profileCardStatusLabel[connectionState="starting"],
 #profileCardStatusLabel[connectionState="reconnecting"],
+#profileCardStatusLabel[connectionState="degraded"],
 #inspectorStatusLabel[connectionState="starting"],
-#inspectorStatusLabel[connectionState="reconnecting"] {
+#inspectorStatusLabel[connectionState="reconnecting"],
+#inspectorStatusLabel[connectionState="degraded"] {
     color: #FBBF24;
 }
 
@@ -212,7 +216,8 @@ QMenu::separator {
 }
 
 #inspectorStatusPill[connectionState="starting"],
-#inspectorStatusPill[connectionState="reconnecting"] {
+#inspectorStatusPill[connectionState="reconnecting"],
+#inspectorStatusPill[connectionState="degraded"] {
     background: #271E0A;
     border-color: #6B4B12;
 }
@@ -253,6 +258,7 @@ QPushButton#profileCardActionButton:pressed {
 QPushButton#profileCardActionButton[connectionState="running"],
 QPushButton#profileCardActionButton[connectionState="starting"],
 QPushButton#profileCardActionButton[connectionState="reconnecting"],
+QPushButton#profileCardActionButton[connectionState="degraded"],
 QPushButton#profileCardActionButton[connectionState="stopping"],
 QPushButton#disconnectAllPushButton {
     background: #2C1215;
@@ -263,6 +269,7 @@ QPushButton#disconnectAllPushButton {
 QPushButton#profileCardActionButton[connectionState="running"]:hover,
 QPushButton#profileCardActionButton[connectionState="starting"]:hover,
 QPushButton#profileCardActionButton[connectionState="reconnecting"]:hover,
+QPushButton#profileCardActionButton[connectionState="degraded"]:hover,
 QPushButton#profileCardActionButton[connectionState="stopping"]:hover,
 QPushButton#disconnectAllPushButton:hover {
     background: #3A171B;
@@ -272,6 +279,7 @@ QPushButton#disconnectAllPushButton:hover {
 QPushButton#profileCardActionButton[connectionState="running"]:pressed,
 QPushButton#profileCardActionButton[connectionState="starting"]:pressed,
 QPushButton#profileCardActionButton[connectionState="reconnecting"]:pressed,
+QPushButton#profileCardActionButton[connectionState="degraded"]:pressed,
 QPushButton#profileCardActionButton[connectionState="stopping"]:pressed,
 QPushButton#disconnectAllPushButton:pressed {
     background: #4A1C21;

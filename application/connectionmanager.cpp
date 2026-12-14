@@ -253,6 +253,11 @@ void ConnectionManager::connectSessionSignals(ManagedSession &entry)
             {
                 emit stateChanged(profileId, state);
             });
+    connect(session, &ConnectionSession::tunnelHealthChanged, this,
+            [this, profileId](bool healthy, const QString &reason)
+            {
+                emit tunnelHealthChanged(profileId, healthy, reason);
+            });
     connect(session, &ConnectionSession::outputRead, this,
             [this, profileId](const QString &output)
             {

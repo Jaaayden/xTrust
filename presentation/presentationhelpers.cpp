@@ -27,6 +27,11 @@ void PresentationHelpers::showAboutDialog(QWidget *parent)
         "<br>维护者：<a href='https://github.com/Jaaayden'>Jaaayden</a>" +
         "<br>项目主页：<a href='https://github.com/" + repository +
         "'>https://github.com/" + repository + "</a>" +
+        "<br><br>xtrust-core" +
+        "<br>基于 zju-connect 改进的 xTrust 核心" +
+        "<br>维护者：<a href='https://github.com/Jaaayden'>Jaaayden</a>" +
+        "<br>项目主页：<a href='https://github.com/Jaaayden/xtrust-core'>"
+        "https://github.com/Jaaayden/xtrust-core</a>" +
         "<br><br>致谢：" +
         "<br><br>EZ4Connect" +
         "<br>改进的 ZJU-Connect 图形界面" +

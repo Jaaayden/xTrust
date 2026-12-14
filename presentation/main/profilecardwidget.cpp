@@ -25,6 +25,8 @@ QString statePropertyValue(ConnectionState state)
         return QStringLiteral("starting");
     case ConnectionState::Running:
         return QStringLiteral("running");
+    case ConnectionState::Degraded:
+        return QStringLiteral("degraded");
     case ConnectionState::Stopping:
         return QStringLiteral("stopping");
     case ConnectionState::Reconnecting:
@@ -46,6 +48,8 @@ QString stateStatusText(ConnectionState state)
         return QStringLiteral("连接中...");
     case ConnectionState::Running:
         return QStringLiteral("已连接");
+    case ConnectionState::Degraded:
+        return QStringLiteral("连接异常");
     case ConnectionState::Stopping:
         return QStringLiteral("断开中...");
     case ConnectionState::Reconnecting:
@@ -62,6 +66,7 @@ bool isSessionActiveState(ConnectionState state)
 {
     return state == ConnectionState::Starting
         || state == ConnectionState::Running
+        || state == ConnectionState::Degraded
         || state == ConnectionState::Stopping
         || state == ConnectionState::Reconnecting;
 }

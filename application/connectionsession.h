@@ -26,6 +26,7 @@ public:
 
 signals:
     void stateChanged(ConnectionState state);
+    void tunnelHealthChanged(bool healthy, const QString &reason);
     void outputRead(const QString &output);
     void graphCaptcha(const QString &graphFile);
     void smsCode(bool showSkipSecondaryAuthOption);

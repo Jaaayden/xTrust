@@ -110,6 +110,56 @@ bool establishedConnectionEndsAsInterrupted()
     }
     return true;
 }
+
+bool degradedStateTransitions()
+{
+    ConnectionSessionState session;
+    session.requestStart({false, 1000});
+    session.connectionEstablished();
+
+    if (!session.setTunnelHealthy(false)
+        || session.state() != ConnectionState::Degraded
+        || !session.isActive()
+        || session.setTunnelHealthy(false))
+    {
+        qCritical() << "degradedStateTransitions failed on Running -> Degraded";
+        return false;
+    }
+
+    if (!session.setTunnelHealthy(true)
+        || session.state() != ConnectionState::Running
+        || session.setTunnelHealthy(true))
+    {
+        qCritical() << "degradedStateTransitions failed on Degraded -> Running";
+        return false;
+    }
+
+    session.setTunnelHealthy(false);
+    if (!session.requestStop() || session.state() != ConnectionState::Stopping)
+    {
+        qCritical() << "degradedStateTransitions failed on Degraded -> Stopping";
+        return false;
+    }
+    if (session.processFinished() != ProcessFinishAction::Complete
+        || session.state() != ConnectionState::Disconnected)
+    {
+        qCritical() << "degradedStateTransitions failed on Stopping -> Disconnected";
+        return false;
+    }
+
+    ConnectionSessionState interrupted;
+    interrupted.requestStart({false, 1000});
+    interrupted.connectionEstablished();
+    interrupted.setTunnelHealthy(false);
+    interrupted.recordError(CoreError::OTHER);
+    if (interrupted.processFinished() != ProcessFinishAction::Complete
+        || interrupted.state() != ConnectionState::Interrupted)
+    {
+        qCritical() << "degradedStateTransitions failed on Degraded -> Interrupted";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -119,6 +169,7 @@ int main(int argc, char *argv[])
         && reconnectsOnlyEligibleFailures()
         && keepsFirstErrorAndCancelsPendingReconnect()
         && establishedConnectionEndsAsInterrupted()
+        && degradedStateTransitions()
         ? 0
         : 1;
 }

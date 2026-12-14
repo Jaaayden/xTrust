@@ -61,6 +61,7 @@ bool testCardFitsCompactWidthAcrossAllStates()
         ConnectionState::Disconnected,
         ConnectionState::Starting,
         ConnectionState::Running,
+        ConnectionState::Degraded,
         ConnectionState::Stopping,
         ConnectionState::Reconnecting,
         ConnectionState::Interrupted,

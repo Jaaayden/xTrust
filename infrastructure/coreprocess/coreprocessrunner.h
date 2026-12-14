@@ -7,8 +7,6 @@
 #include "application/coreprocess.h"
 #include "infrastructure/coreprocess/coreoutputbuffer.h"
 
-class Socks5HealthProxy;
-
 class CoreProcessRunner : public CoreProcess
 {
 Q_OBJECT
@@ -31,17 +29,20 @@ private:
 
     void processOutputLines(const QList<QByteArray> &lines);
 
+    void reportConnectionEstablished();
+
+    void reportAuthExpired();
+
     QProcess *coreProcess;
 
     std::unique_ptr<QTemporaryDir> tempDir;
-    Socks5HealthProxy *socks5HealthProxy = nullptr;
 
     CoreOutputBuffer standardOutputBuffer;
     CoreOutputBuffer standardErrorBuffer;
     bool stopRequested = false;
     bool authExpiredReported = false;
+    bool connectionEstablishedReported = false;
     quint64 processGeneration = 0;
-
 };
 
 #endif // COREPROCESSRUNNER_H

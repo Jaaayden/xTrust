@@ -43,7 +43,7 @@ bool buildsMinimalCommand()
     const CoreCommand command = CoreCommandBuilder::build(profile);
     return expectEqual(
         command.arguments,
-        {"-protocol", "easyconnect", "-disable-zju-config"},
+        {"-protocol", "easyconnect", "-disable-zju-config", "-event-json"},
         "buildsMinimalCommand"
     )
         && expectEqual(command.loggableArguments, command.arguments, "minimalCommandIsLoggable")
@@ -74,7 +74,8 @@ bool addsGraphCaptchaFileForEasyConnect()
             "-graph-code-file", "/tmp/easyconnect-graph.jpg",
             "-disable-zju-config",
             "-server", "vpn.example.edu",
-            "-port", "443"
+            "-port", "443",
+            "-event-json"
         },
         "addsGraphCaptchaFileForEasyConnect"
     );
@@ -133,6 +134,8 @@ bool buildsCompleteCommandInCompatibleOrder()
         "-debug-pcap-file", "/tmp/debug capture.pcap",
         "-debug-tls-log-file", "/tmp/debug capture.keys.log",
         "-socks-bind", "127.0.0.1:1080",
+        "-health-check-domain", "xtrust.health.invalid",
+        "-event-json",
         "-http-bind", "127.0.0.1:1081",
         "-shadowsocks-url", "ss://url",
         "-dial-direct-proxy", "http://direct",
@@ -142,11 +145,11 @@ bool buildsCompleteCommandInCompatibleOrder()
         "-foo", "bar"
     };
     return expectEqual(command.arguments, expected, "buildsCompleteCommandInCompatibleOrder")
-        && expectEnvironmentValue(command, "ZJU_CONNECT_USERNAME", "alice", "mapsUsernameToEnvironment")
-        && expectEnvironmentValue(command, "ZJU_CONNECT_PASSWORD", "secret", "mapsPasswordToEnvironment")
-        && expectEnvironmentValue(command, "ZJU_CONNECT_TOTP_SECRET", "TOTP", "mapsTotpToEnvironment")
-        && !command.environmentVariables.contains("ZJU_CONNECT_CERT_FILE")
-        && !command.environmentVariables.contains("ZJU_CONNECT_CERT_PASSWORD");
+        && expectEnvironmentValue(command, "XTRUST_CORE_USERNAME", "alice", "mapsUsernameToEnvironment")
+        && expectEnvironmentValue(command, "XTRUST_CORE_PASSWORD", "secret", "mapsPasswordToEnvironment")
+        && expectEnvironmentValue(command, "XTRUST_CORE_TOTP_SECRET", "TOTP", "mapsTotpToEnvironment")
+        && !command.environmentVariables.contains("XTRUST_CORE_CERT_FILE")
+        && !command.environmentVariables.contains("XTRUST_CORE_CERT_PASSWORD");
 }
 
 bool keepsEasyConnectOnlyOptionsOutOfATrustCommand()
@@ -162,7 +165,7 @@ bool keepsEasyConnectOnlyOptionsOutOfATrustCommand()
     const CoreCommand command = CoreCommandBuilder::build(profile);
     return expectEqual(
         command.arguments,
-        {"-protocol", "atrust"},
+        {"-protocol", "atrust", "-event-json"},
         "keepsEasyConnectOnlyOptionsOutOfATrustCommand"
     );
 }
@@ -186,13 +189,14 @@ bool addsEasyConnectOnlyOptionsForEasyConnect()
             "-disable-multi-line",
             "-disable-zju-config",
             "-skip-domain-resource",
-            "-custom-proxy-domain", "example.org"
+            "-custom-proxy-domain", "example.org",
+            "-event-json"
         },
         "addsEasyConnectOnlyOptionsForEasyConnect"
     )
-        && expectEnvironmentValue(command, "ZJU_CONNECT_USERNAME", "alice", "mapsEasyConnectUsernameToEnvironment")
-        && expectEnvironmentValue(command, "ZJU_CONNECT_CERT_FILE", "/tmp/client.p12", "mapsCertFileToEnvironment")
-        && expectEnvironmentValue(command, "ZJU_CONNECT_CERT_PASSWORD", "cert-secret", "mapsCertPasswordToEnvironment");
+        && expectEnvironmentValue(command, "XTRUST_CORE_USERNAME", "alice", "mapsEasyConnectUsernameToEnvironment")
+        && expectEnvironmentValue(command, "XTRUST_CORE_CERT_FILE", "/tmp/client.p12", "mapsCertFileToEnvironment")
+        && expectEnvironmentValue(command, "XTRUST_CORE_CERT_PASSWORD", "cert-secret", "mapsCertPasswordToEnvironment");
 }
 
 bool keepsATrustOnlyOptionsOutOfEasyConnectCommand()
@@ -205,7 +209,7 @@ bool keepsATrustOnlyOptionsOutOfEasyConnectCommand()
     const CoreCommand command = CoreCommandBuilder::build(profile, runtimePaths);
     return expectEqual(
         command.arguments,
-        {"-protocol", "easyconnect", "-disable-zju-config"},
+        {"-protocol", "easyconnect", "-disable-zju-config", "-event-json"},
         "keepsATrustOnlyOptionsOutOfEasyConnectCommand"
     );
 }
@@ -252,13 +256,14 @@ bool passesCredentialsAsArgumentsWhenEnabled()
             "-password", "secret",
             "-totp-secret", "TOTP",
             "-protocol", "easyconnect",
-            "-disable-zju-config"
+            "-disable-zju-config",
+            "-event-json"
         },
         "passesCredentialsAsArgumentsWhenEnabled"
     )
         && expectEqual(
             command.loggableArguments,
-            {"-protocol", "easyconnect", "-disable-zju-config"},
+            {"-protocol", "easyconnect", "-disable-zju-config", "-event-json"},
             "argumentCredentialsStayOutOfLogs"
         )
         && command.environmentVariables.isEmpty();
@@ -273,6 +278,11 @@ bool clearsManagedVariablesEvenWhenCredentialsAreEmpty()
     return expectEqual(
         command.clearedEnvironmentVariables,
         {
+            "XTRUST_CORE_USERNAME",
+            "XTRUST_CORE_PASSWORD",
+            "XTRUST_CORE_TOTP_SECRET",
+            "XTRUST_CORE_CERT_FILE",
+            "XTRUST_CORE_CERT_PASSWORD",
             "ZJU_CONNECT_USERNAME",
             "ZJU_CONNECT_PASSWORD",
             "ZJU_CONNECT_TOTP_SECRET",
@@ -319,7 +329,7 @@ bool omitsDisabledDebugArtifacts()
     const CoreCommand command = CoreCommandBuilder::build(profile);
     return expectEqual(
         command.arguments,
-        {"-protocol", "easyconnect", "-disable-zju-config"},
+        {"-protocol", "easyconnect", "-disable-zju-config", "-event-json"},
         "omitsDisabledDebugArtifacts"
     );
 }

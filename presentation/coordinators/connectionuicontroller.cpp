@@ -147,6 +147,24 @@ ConnectionUiController::ConnectionUiController(
     );
     connect(
         connectionManager,
+        &ConnectionManager::tunnelHealthChanged,
+        this,
+        [this](const QString &profileId, bool healthy, const QString &reason)
+        {
+            const QString msg = healthy
+                ? QStringLiteral("隧道连接已恢复正常")
+                : (reason.isEmpty()
+                    ? QStringLiteral("隧道连接异常，正在尝试自动恢复...")
+                    : QStringLiteral("隧道连接异常（%1），正在尝试自动恢复...").arg(reason));
+            this->applicationLogger->appendProfileInfo(
+                profileId,
+                displayName(profileId),
+                msg
+            );
+        }
+    );
+    connect(
+        connectionManager,
         &ConnectionManager::finished,
         this,
         [this](const QString &profileId, CoreError error)

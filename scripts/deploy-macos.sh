@@ -14,24 +14,29 @@ APP_PATH="$TARGET_NAME.app"
 rm -rf "$APP_PATH"
 cp -R "$BUILD_DIR/$TARGET_NAME.app" .
 
-# Download and extract zju-connect
-ZJU_ARCH="${ARCH}"
+# Bundle xtrust-core (local override via XTRUST_CORE_BINARY or download from GitHub Releases)
+CORE_ARCH="${ARCH}"
 if [ "$ARCH" = "x86_64" ]; then
-    ZJU_ARCH="amd64"
+    CORE_ARCH="amd64"
 fi
 
-ZJU_RELEASE_PATH="latest/download"
-if [ "$NIGHTLY" = "true" ]; then
-    ZJU_RELEASE_PATH="download/nightly"
+if [ -n "${XTRUST_CORE_BINARY:-}" ] && [ -f "$XTRUST_CORE_BINARY" ]; then
+    cp "$XTRUST_CORE_BINARY" "$APP_PATH/Contents/MacOS/xtrust-core"
+    chmod +x "$APP_PATH/Contents/MacOS/xtrust-core"
+else
+    CORE_RELEASE_PATH="latest/download"
+    if [ "$NIGHTLY" = "true" ]; then
+        CORE_RELEASE_PATH="download/nightly"
+    fi
+
+    curl -fsSLO "https://github.com/Jaaayden/xtrust-core/releases/$CORE_RELEASE_PATH/xtrust-core-darwin-$CORE_ARCH.zip"
+    unzip -o "xtrust-core-darwin-$CORE_ARCH.zip"
+    rm -f "xtrust-core-darwin-$CORE_ARCH.zip"
+
+    cp xtrust-core "$APP_PATH/Contents/MacOS/"
+    chmod +x "$APP_PATH/Contents/MacOS/xtrust-core"
+    rm -f xtrust-core
 fi
-
-curl -fsSLO "https://github.com/Mythologyli/zju-connect/releases/$ZJU_RELEASE_PATH/zju-connect-darwin-$ZJU_ARCH.zip"
-unzip -o "zju-connect-darwin-$ZJU_ARCH.zip"
-rm -f "zju-connect-darwin-$ZJU_ARCH.zip"
-
-# Copy zju-connect into app bundle
-cp zju-connect "$APP_PATH/Contents/MacOS/"
-rm -f zju-connect
 
 # Run macdeployqt
 macdeployqt "$APP_PATH"

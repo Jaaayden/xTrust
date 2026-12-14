@@ -8,6 +8,7 @@ enum class ConnectionState
     Disconnected,
     Starting,
     Running,
+    Degraded,
     Stopping,
     Reconnecting,
     Interrupted,
@@ -37,6 +38,7 @@ public:
 
     bool requestStart(const ReconnectPolicy &policy);
     void connectionEstablished();
+    bool setTunnelHealthy(bool healthy);
     void recordError(CoreError error);
     bool requestStop();
     ProcessFinishAction processFinished();

@@ -109,7 +109,7 @@ proxy-groups:
 rules:
   - DOMAIN,sso.example.com,DIRECT     # 鉴权服务器
   - DOMAIN,vpn.example.com,DIRECT     # aTrust 服务器
-  - PROCESS-NAME,zju-connect.exe,DIRECT
+  - PROCESS-NAME,xtrust-core.exe,DIRECT
   - PROCESS-NAME,xTrust.exe,DIRECT
   - DOMAIN-SUFFIX,example.com,🏢 内网 VPN
   - IP-CIDR,10.0.0.0/8,🏢 内网 VPN,no-resolve
@@ -118,7 +118,7 @@ rules:
 
 其中：
 
-- `PROCESS-NAME`精确匹配`xTrust.exe`和`zju-connect.exe`联网核心进程；
+- `PROCESS-NAME`精确匹配`xTrust.exe`和`xtrust-core.exe`联网核心进程；
 - 上述两类规则在可以正确匹配的情况下选其一或保留两者均可，推荐使用`PROCESS-NAME`。并且**必须**至少放在`DOMAIN-SUFFIX,example.com,🏢 内网 VPN`之前，以达到放行流量，防止回环的目的。
 - 在较新版本的 xTrust 中，可以通过设置“自动检测网口“来避免回环，此时可以不使用`PROCESS-NAME`规则。
 
@@ -170,7 +170,7 @@ function main(config, profileName) {
 
 	config.rules.unshift(
 		"DOMAIN,vpn.example.com,DIRECT",
-		"PROCESS-NAME,zju-connect.exe,DIRECT",
+		"PROCESS-NAME,xtrust-core.exe,DIRECT",
 		"PROCESS-NAME,xTrust.exe,DIRECT",
 		"DOMAIN-SUFFIX,example.com, 内网 VPN",
 		"IP-CIDR,10.0.0.0/8, 内网 VPN,no-resolve",

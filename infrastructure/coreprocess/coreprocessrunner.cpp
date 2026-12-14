@@ -2,7 +2,6 @@
 #include "infrastructure/coreprocess/corecommandbuilder.h"
 #include "infrastructure/coreprocess/consoleoutputdecoder.h"
 #include "infrastructure/coreprocess/coreoutputparser.h"
-#include "infrastructure/network/socks5healthproxy.h"
 #include "infrastructure/platform/privileges.h"
 #include "infrastructure/storage/applicationpaths.h"
 #include <qcontainerfwd.h>
@@ -10,34 +9,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
-#include <QTcpServer>
 #include <QTimer>
 
-namespace
-{
-quint16 allocateEphemeralLoopbackPort(quint16 excludedPort)
-{
-    for (int attempt = 0; attempt < 16; ++attempt)
-    {
-        QTcpServer probe;
-        if (!probe.listen(QHostAddress::LocalHost, 0))
-        {
-            continue;
-        }
-        const quint16 candidate = probe.serverPort();
-        probe.close();
-        if (candidate != 0 && candidate != excludedPort)
-        {
-            return candidate;
-        }
-    }
-    return 0;
-}
-} // namespace
-
 CoreProcessRunner::CoreProcessRunner(QObject *parent)
-    : CoreProcess(parent),
-      socks5HealthProxy(new Socks5HealthProxy(this))
+    : CoreProcess(parent)
 {
     coreProcess = new QProcess(this);
 
@@ -70,17 +45,34 @@ CoreProcessRunner::CoreProcessRunner(QObject *parent)
 
     connect(coreProcess, &QProcess::finished, this, [this]()
     {
-        if (socks5HealthProxy != nullptr)
-        {
-            socks5HealthProxy->stop();
-        }
         processOutput(standardOutputBuffer, coreProcess->readAllStandardOutput(), true);
         processOutput(standardErrorBuffer, coreProcess->readAllStandardError(), true);
         stopRequested = false;
         authExpiredReported = false;
+        connectionEstablishedReported = false;
         qInfo().noquote() << "退出原因：进程已结束";
         emit finished();
     });
+}
+
+void CoreProcessRunner::reportConnectionEstablished()
+{
+    if (!connectionEstablishedReported)
+    {
+        connectionEstablishedReported = true;
+        emit connectionEstablished();
+    }
+}
+
+void CoreProcessRunner::reportAuthExpired()
+{
+    if (!authExpiredReported)
+    {
+        authExpiredReported = true;
+        qWarning().noquote()
+            << QStringLiteral("检测到会话认证已过期（invalid SID），正在终止核心进程以更新连接状态");
+        emit error(CoreError::AUTH_EXPIRED);
+    }
 }
 
 void CoreProcessRunner::processOutput(CoreOutputBuffer &buffer, const QByteArray &data, bool flushPending)
@@ -106,17 +98,55 @@ void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
     }
 
     QStringList outputLines;
+    QStringList visibleLines;
     outputLines.reserve(lines.size());
+    visibleLines.reserve(lines.size());
     for (const QByteArray &line : lines)
     {
-        outputLines.append(ConsoleOutputDecoder::decode(line));
+        const QString decoded = ConsoleOutputDecoder::decode(line);
+        outputLines.append(decoded);
+        if (!decoded.trimmed().startsWith(QLatin1String("XTRUST_EVENT ")))
+        {
+            visibleLines.append(decoded);
+        }
     }
 
-    const QString output = outputLines.join('\n');
-    emit outputRead(output);
+    if (!visibleLines.isEmpty())
+    {
+        emit outputRead(visibleLines.join('\n'));
+    }
 
     for (const QString &line : outputLines)
     {
+        CoreStructuredEvent structuredEvent;
+        if (CoreOutputParser::tryParseEvent(line, structuredEvent))
+        {
+            if (structuredEvent.type == QLatin1String("ready"))
+            {
+                reportConnectionEstablished();
+            }
+            else if (structuredEvent.type == QLatin1String("health_changed"))
+            {
+                const QString reasonText = structuredEvent.detail.isEmpty()
+                    ? structuredEvent.reason
+                    : structuredEvent.detail;
+                if (structuredEvent.healthy)
+                {
+                    qInfo().noquote() << QStringLiteral("隧道健康状态恢复：%1").arg(reasonText);
+                }
+                else
+                {
+                    qWarning().noquote() << QStringLiteral("检测到隧道异常：%1").arg(reasonText);
+                }
+                emit tunnelHealthChanged(structuredEvent.healthy, reasonText);
+            }
+            else if (structuredEvent.type == QLatin1String("auth_expired"))
+            {
+                reportAuthExpired();
+            }
+            continue;
+        }
+
         switch (CoreOutputParser::parse(line))
         {
         case CoreOutputEvent::AskSudoPassword:
@@ -144,11 +174,7 @@ void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
             emit ssoAuth();
             break;
         case CoreOutputEvent::ClientStarted:
-            if (socks5HealthProxy != nullptr)
-            {
-                socks5HealthProxy->setHealthy(true);
-            }
-            emit connectionEstablished();
+            reportConnectionEstablished();
             break;
         case CoreOutputEvent::CaptchaFailed:
             emit error(CoreError::CAPTCHA_FAILED);
@@ -175,17 +201,7 @@ void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
             emit error(CoreError::AUTH_NOT_AVAILABLE);
             break;
         case CoreOutputEvent::AuthExpired:
-            if (socks5HealthProxy != nullptr)
-            {
-                socks5HealthProxy->setHealthy(false);
-            }
-            if (!authExpiredReported)
-            {
-                authExpiredReported = true;
-                qWarning().noquote()
-                    << QStringLiteral("检测到会话认证已过期（invalid SID），正在终止核心进程以更新连接状态");
-                emit error(CoreError::AUTH_EXPIRED);
-            }
+            reportAuthExpired();
             break;
         case CoreOutputEvent::ClientFailed:
             emit error(CoreError::CLIENT_FAILED);
@@ -247,41 +263,8 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
 {
     stopRequested = false;
     authExpiredReported = false;
+    connectionEstablishedReported = false;
     ++processGeneration;
-
-    if (socks5HealthProxy != nullptr)
-    {
-        socks5HealthProxy->stop();
-    }
-
-    ConnectionProfile effectiveProfile = profile;
-    const QString configuredSocksBind = profile.proxy.socksBind.trimmed();
-    if (!configuredSocksBind.isEmpty())
-    {
-        QHostAddress listenHost;
-        quint16 listenPort = 0;
-        if (Socks5HealthProxy::parseBindAddress(configuredSocksBind, listenHost, listenPort)
-            && listenPort > 0)
-        {
-            const quint16 upstreamPort = allocateEphemeralLoopbackPort(listenPort);
-            if (upstreamPort == 0
-                || !socks5HealthProxy->start(listenHost, listenPort, upstreamPort))
-            {
-                qWarning().noquote()
-                    << QStringLiteral("SOCKS5 健康检查代理监听失败（%1）：%2")
-                           .arg(configuredSocksBind, socks5HealthProxy->errorString());
-                emit error(CoreError::LISTEN_FAILED);
-                emit finished();
-                return;
-            }
-            socks5HealthProxy->setHealthy(false);
-            effectiveProfile.proxy.socksBind = QStringLiteral("127.0.0.1:%1").arg(upstreamPort);
-            qInfo().noquote()
-                << QStringLiteral("SOCKS5 健康检查前置代理已监听 %1（测活域名 http://%2/ -> 上游 127.0.0.1:%3）")
-                       .arg(configuredSocksBind, QString::fromLatin1(Socks5HealthProxy::HealthCheckDomain))
-                       .arg(upstreamPort);
-        }
-    }
 
     CoreRuntimePaths runtimePaths;
 
@@ -294,34 +277,34 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
     }
     runtimePaths.graphCodeFile = tempDir->filePath("graph.jpg");
 
-    if (effectiveProfile.endpoint.protocol == "atrust")
+    if (profile.endpoint.protocol == "atrust")
     {
-        runtimePaths.clientDataFile = ApplicationPaths::clientDataFile(effectiveProfile.profileId);
+        runtimePaths.clientDataFile = ApplicationPaths::clientDataFile(profile.profileId);
     }
 
     const ApplicationPaths::DebugArtifactPaths debugPaths =
         ApplicationPaths::createDebugArtifactFiles(
-            effectiveProfile.profileId,
-            effectiveProfile.debug.capturePcap,
-            effectiveProfile.debug.exportTlsKeys
+            profile.profileId,
+            profile.debug.capturePcap,
+            profile.debug.exportTlsKeys
         );
     runtimePaths.debugPcapFile = debugPaths.pcapFile;
     runtimePaths.debugTlsLogFile = debugPaths.tlsLogFile;
 
-    const CoreCommand command = CoreCommandBuilder::build(effectiveProfile, runtimePaths);
+    const CoreCommand command = CoreCommandBuilder::build(profile, runtimePaths);
     qInfo().noquote() << "VPN 启动！参数：" + command.loggableCommandLine();
 
-    if (!effectiveProfile.credentials.totpSecret.isEmpty())
+    if (!profile.credentials.totpSecret.isEmpty())
     {
         qInfo().noquote() << "使用了 TOTP";
     }
-    if (effectiveProfile.endpoint.protocol == "easyconnect"
-        && !effectiveProfile.credentials.certFile.isEmpty())
+    if (profile.endpoint.protocol == "easyconnect"
+        && !profile.credentials.certFile.isEmpty())
     {
         qInfo().noquote() << "使用了证书文件";
     }
 
-    QString programToStart = effectiveProfile.program;
+    QString programToStart = profile.program;
     QStringList finalArgs = command.arguments;
     QProcessEnvironment processEnvironment = QProcessEnvironment::systemEnvironment();
     for (const QString &name : command.clearedEnvironmentVariables)
@@ -335,7 +318,7 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
     }
 
 #if defined(Q_OS_UNIX)
-    if (effectiveProfile.tunnel.tunMode && !Privileges::isElevated())
+    if (profile.tunnel.tunMode && !Privileges::isElevated())
     {
         programToStart = copyCoreForAppImage(programToStart);
 
@@ -357,10 +340,6 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
     coreProcess->waitForStarted(5000);
     if (coreProcess->state() == QProcess::NotRunning)
     {
-        if (socks5HealthProxy != nullptr)
-        {
-            socks5HealthProxy->stop();
-        }
         emit finished();
     }
     else
@@ -371,17 +350,8 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
 
 void CoreProcessRunner::stop()
 {
-    if (socks5HealthProxy != nullptr)
-    {
-        socks5HealthProxy->setHealthy(false);
-    }
-
     if (coreProcess->state() == QProcess::NotRunning)
     {
-        if (socks5HealthProxy != nullptr)
-        {
-            socks5HealthProxy->stop();
-        }
         return;
     }
 
@@ -414,11 +384,6 @@ void CoreProcessRunner::writeInput(const QByteArray &data)
 
 CoreProcessRunner::~CoreProcessRunner()
 {
-    if (socks5HealthProxy != nullptr)
-    {
-        socks5HealthProxy->stop();
-    }
-
     disconnect(coreProcess, nullptr, this, nullptr);
 
     if (coreProcess->state() == QProcess::NotRunning)

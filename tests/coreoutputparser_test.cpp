@@ -34,6 +34,7 @@ bool recognizesCoreProtocol()
         {"auth type/login domain combination not found", CoreOutputEvent::AuthNotAvailable},
         {"invalid SID", CoreOutputEvent::AuthExpired},
         {"l3-tunnel tunnel auth failed:", CoreOutputEvent::AuthExpired},
+        {"aTrust session maintenance failed: invalid session", CoreOutputEvent::AuthExpired},
         {"client setup error", CoreOutputEvent::ClientFailed},
         {"panic: runtime error", CoreOutputEvent::CorePanic},
         {"ordinary core output", CoreOutputEvent::None},
@@ -94,6 +95,55 @@ bool extractsGraphCaptchaFileFromCoreOutput()
            ) == "C:\\Users\\alice\\graph_code.jpg"
         && CoreOutputParser::graphCaptchaFile("ordinary output").isEmpty();
 }
+
+bool parsesStructuredEvents()
+{
+    CoreStructuredEvent readyEvent;
+    if (!CoreOutputParser::tryParseEvent(
+            QStringLiteral(R"(XTRUST_EVENT {"type":"ready","protocol":"atrust","ip":"10.100.12.11","version":"v1.0.0"})"),
+            readyEvent)
+        || readyEvent.type != QLatin1String("ready"))
+    {
+        qCritical() << "parsesStructuredEvents failed on ready event";
+        return false;
+    }
+
+    CoreStructuredEvent healthEvent;
+    if (!CoreOutputParser::tryParseEvent(
+            QStringLiteral(R"(XTRUST_EVENT {"type":"health_changed","healthy":false,"state":"degraded","reason":"keepalive_failed","detail":"timeout","consecutive_failures":2})"),
+            healthEvent)
+        || healthEvent.type != QLatin1String("health_changed")
+        || healthEvent.healthy
+        || healthEvent.state != QLatin1String("degraded")
+        || healthEvent.reason != QLatin1String("keepalive_failed")
+        || healthEvent.detail != QLatin1String("timeout")
+        || healthEvent.consecutiveFailures != 2)
+    {
+        qCritical() << "parsesStructuredEvents failed on health_changed event";
+        return false;
+    }
+
+    CoreStructuredEvent authEvent;
+    if (!CoreOutputParser::tryParseEvent(
+            QStringLiteral(R"(XTRUST_EVENT {"type":"auth_expired","detail":"session invalid"})"),
+            authEvent)
+        || authEvent.type != QLatin1String("auth_expired")
+        || authEvent.detail != QLatin1String("session invalid"))
+    {
+        qCritical() << "parsesStructuredEvents failed on auth_expired event";
+        return false;
+    }
+
+    CoreStructuredEvent ignored;
+    if (CoreOutputParser::tryParseEvent(QStringLiteral("ordinary log line"), ignored)
+        || CoreOutputParser::tryParseEvent(QStringLiteral("XTRUST_EVENT {not-json"), ignored)
+        || CoreOutputParser::tryParseEvent(QStringLiteral(R"(XTRUST_EVENT {"healthy":true})"), ignored))
+    {
+        qCritical() << "parsesStructuredEvents accepted invalid event line";
+        return false;
+    }
+    return true;
+}
 }
 
 int main(int argc, char *argv[])
@@ -103,6 +153,7 @@ int main(int argc, char *argv[])
                && preservesExistingFirstMatchPrecedence()
                && recognizesInteractivePromptsBeforeNewline()
                && extractsGraphCaptchaFileFromCoreOutput()
+               && parsesStructuredEvents()
            ? 0
            : 1;
 }

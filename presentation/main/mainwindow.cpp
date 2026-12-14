@@ -77,6 +77,7 @@ QString trayStateMarker(ConnectionState state)
     case ConnectionState::Reconnecting:
     case ConnectionState::Stopping:
         return QStringLiteral("◐");
+    case ConnectionState::Degraded:
     case ConnectionState::Interrupted:
     case ConnectionState::Failed:
         return QStringLiteral("▲");
@@ -96,6 +97,8 @@ QString connectionStateProperty(ConnectionState state)
         return QStringLiteral("starting");
     case ConnectionState::Running:
         return QStringLiteral("running");
+    case ConnectionState::Degraded:
+        return QStringLiteral("degraded");
     case ConnectionState::Stopping:
         return QStringLiteral("stopping");
     case ConnectionState::Reconnecting:
@@ -119,6 +122,8 @@ QString inspectorStatusText(ConnectionState state, bool systemProxyOwner)
         return systemProxyOwner
             ? QStringLiteral("已连接 · 系统代理")
             : QStringLiteral("已连接");
+    case ConnectionState::Degraded:
+        return QStringLiteral("连接异常（隧道不可用）");
     case ConnectionState::Stopping:
         return QStringLiteral("断开中...");
     case ConnectionState::Reconnecting:
@@ -1028,11 +1033,17 @@ void MainWindow::refreshActiveSummary()
 {
     const QStringList activeIds = connectionManager->activeProfileIds();
     int runningCount = 0;
+    int degradedCount = 0;
     for (const QString &id : activeIds)
     {
-        if (connectionManager->state(id) == ConnectionState::Running)
+        const ConnectionState st = connectionManager->state(id);
+        if (st == ConnectionState::Running)
         {
             ++runningCount;
+        }
+        else if (st == ConnectionState::Degraded)
+        {
+            ++degradedCount;
         }
     }
 
@@ -1050,6 +1061,20 @@ void MainWindow::refreshActiveSummary()
             QStringLiteral("%1 个已连接").arg(runningCount)
         );
         globalStateProp = QStringLiteral("running");
+    }
+    else if (degradedCount > 0 && runningCount > 0)
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("%1 个已连接 · %2 个异常").arg(runningCount).arg(degradedCount)
+        );
+        globalStateProp = QStringLiteral("connecting");
+    }
+    else if (degradedCount > 0)
+    {
+        ui->activeSummaryLabel->setText(
+            QStringLiteral("%1 个连接异常").arg(degradedCount)
+        );
+        globalStateProp = QStringLiteral("connecting");
     }
     else if (runningCount > 0)
     {
