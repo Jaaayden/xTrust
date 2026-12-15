@@ -30,7 +30,7 @@ set(QT_COMPONENTS
     Widgets
     Network
 )
-if(NOT APPLE)
+if(NOT APPLE AND NOT WIN32)
     list(APPEND QT_COMPONENTS WebEngineWidgets WebChannel)
 endif()
 
@@ -97,8 +97,47 @@ if (WIN32)
 
     enable_language("RC")
 
+    set(WEBVIEW2_NUGET_VERSION "1.0.4402.50" CACHE STRING "Microsoft.Web.WebView2 NuGet version")
+    set(WEBVIEW2_SDK_DIR "${CMAKE_BINARY_DIR}/webview2-sdk" CACHE PATH "Path to extracted Microsoft.Web.WebView2 SDK")
+    set(WEBVIEW2_NUGET_FILE "${CMAKE_BINARY_DIR}/microsoft.web.webview2.${WEBVIEW2_NUGET_VERSION}.nupkg")
+    if(NOT EXISTS "${WEBVIEW2_SDK_DIR}/build/native/include/WebView2.h")
+        if(NOT EXISTS "${WEBVIEW2_NUGET_FILE}")
+            message(STATUS "Downloading Microsoft.Web.WebView2 ${WEBVIEW2_NUGET_VERSION}...")
+            file(DOWNLOAD
+                "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/${WEBVIEW2_NUGET_VERSION}/microsoft.web.webview2.${WEBVIEW2_NUGET_VERSION}.nupkg"
+                "${WEBVIEW2_NUGET_FILE}"
+                STATUS WEBVIEW2_DL_STATUS
+                SHOW_PROGRESS
+            )
+            list(GET WEBVIEW2_DL_STATUS 0 WEBVIEW2_DL_CODE)
+            if(NOT WEBVIEW2_DL_CODE EQUAL 0)
+                file(REMOVE "${WEBVIEW2_NUGET_FILE}")
+                message(FATAL_ERROR "Failed to download WebView2 SDK: ${WEBVIEW2_DL_STATUS}")
+            endif()
+        endif()
+        file(MAKE_DIRECTORY "${WEBVIEW2_SDK_DIR}")
+        file(ARCHIVE_EXTRACT INPUT "${WEBVIEW2_NUGET_FILE}" DESTINATION "${WEBVIEW2_SDK_DIR}")
+    endif()
+
+    set(_wv2_arch_hint "${CMAKE_GENERATOR_PLATFORM}")
+    if(NOT _wv2_arch_hint)
+        set(_wv2_arch_hint "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    string(TOLOWER "${_wv2_arch_hint}" _wv2_arch_lower)
+    if(_wv2_arch_lower MATCHES "arm64|aarch64")
+        set(WEBVIEW2_ARCH "arm64")
+    elseif(_wv2_arch_lower MATCHES "^(x86|win32|i[3-6]86)$")
+        set(WEBVIEW2_ARCH "x86")
+    else()
+        set(WEBVIEW2_ARCH "x64")
+    endif()
+    set(WEBVIEW2_INCLUDE_DIR "${WEBVIEW2_SDK_DIR}/build/native/include")
+    set(WEBVIEW2_LOADER_LIB "${WEBVIEW2_SDK_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2Loader.dll.lib")
+    set(WEBVIEW2_LOADER_DLL "${WEBVIEW2_SDK_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2Loader.dll")
+
     list(APPEND SOURCE_FILES
         infrastructure/platform/macappintegration_stub.cpp
+        presentation/dialogs/ssologinwebview/ssologinwebview_win.cpp
     )
 
     add_executable(${PROJECT_NAME} WIN32
@@ -106,7 +145,22 @@ if (WIN32)
         ${CMAKE_CURRENT_SOURCE_DIR}/resource/icon.rc
     )
 
-    set(PLATFORM_LIBS wininet rasapi32 shell32)
+    target_include_directories(${PROJECT_NAME} PRIVATE "${WEBVIEW2_INCLUDE_DIR}")
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${WEBVIEW2_LOADER_DLL}"
+            "$<TARGET_FILE_DIR:${PROJECT_NAME}>/WebView2Loader.dll"
+    )
+    if(MSVC)
+        target_compile_options(${PROJECT_NAME} PRIVATE
+            $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:/Gw /Gy>
+        )
+        target_link_options(${PROJECT_NAME} PRIVATE
+            $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:/OPT:REF /OPT:ICF>
+        )
+    endif()
+
+    set(PLATFORM_LIBS wininet rasapi32 shell32 ole32 "${WEBVIEW2_LOADER_LIB}")
 elseif(APPLE)
     message("Building for MacOS")
     enable_language(OBJCXX)
@@ -146,6 +200,13 @@ else()
         ${SOURCE_FILES}
     )
 
+    target_compile_options(${PROJECT_NAME} PRIVATE
+        $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffunction-sections -fdata-sections>
+    )
+    target_link_options(${PROJECT_NAME} PRIVATE
+        $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-Wl,--gc-sections -Wl,--as-needed>
+    )
+
     install(
         TARGETS ${PROJECT_NAME}
         RUNTIME DESTINATION bin
@@ -169,7 +230,7 @@ if(APPLE)
     target_link_options(${PROJECT_NAME} PRIVATE
         $<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-Wl,-dead_strip>
     )
-else()
+elseif(NOT WIN32)
     target_link_libraries(${PROJECT_NAME} Qt::WebEngineWidgets Qt::WebChannel)
 endif()
 
@@ -379,6 +440,11 @@ if(BUILD_TESTING)
             infrastructure/platform/macappintegration_mac.mm
             presentation/dialogs/ssologinwebview/ssologinwebview_mac.mm
         )
+    elseif(WIN32)
+        list(APPEND AUTH_DIALOG_COORDINATOR_TEST_SOURCES
+            infrastructure/platform/macappintegration_stub.cpp
+            presentation/dialogs/ssologinwebview/ssologinwebview_win.cpp
+        )
     else()
         list(APPEND AUTH_DIALOG_COORDINATOR_TEST_SOURCES
             infrastructure/platform/macappintegration_stub.cpp
@@ -389,6 +455,14 @@ if(BUILD_TESTING)
     target_link_libraries(authdialogcoordinator_test Qt::Core Qt::Gui Qt::Widgets)
     if(APPLE)
         target_link_libraries(authdialogcoordinator_test "-framework WebKit" "-framework Cocoa" "-framework UserNotifications")
+    elseif(WIN32)
+        target_include_directories(authdialogcoordinator_test PRIVATE "${WEBVIEW2_INCLUDE_DIR}")
+        target_link_libraries(authdialogcoordinator_test ole32 "${WEBVIEW2_LOADER_LIB}")
+        add_custom_command(TARGET authdialogcoordinator_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${WEBVIEW2_LOADER_DLL}"
+                "$<TARGET_FILE_DIR:authdialogcoordinator_test>/WebView2Loader.dll"
+        )
     else()
         target_link_libraries(authdialogcoordinator_test Qt::WebEngineWidgets Qt::WebChannel)
     endif()

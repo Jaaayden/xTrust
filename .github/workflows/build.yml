@@ -77,9 +77,8 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          modules: 'qtpositioning qtwebchannel qtwebengine'
           cache: 'true'
-          cache-key-prefix: 'install-qt-action-win64_msvc2022_64'
+          cache-key-prefix: 'install-qt-action-win64_msvc2022_64-base'
 
       - name: Configure
         env:
@@ -102,7 +101,14 @@ jobs:
         shell: pwsh
         run: |
           .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "amd64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}
-          Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
+          $archivePath = "${{ env.ARCHIVE_NAME }}.zip"
+          if (Get-Command 7z.exe -ErrorAction SilentlyContinue) {
+            7z.exe a -tzip -mm=Deflate -mx=9 $archivePath "${{ env.DISPLAY_NAME }}"
+            if ($LASTEXITCODE -ne 0) { throw "7z.exe failed with exit code $LASTEXITCODE" }
+          } else {
+            Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath $archivePath -CompressionLevel Optimal
+          }
+          Write-Host ("Archive size: {0:N2} MB" -f ((Get-Item $archivePath).Length / 1MB))
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -126,10 +132,8 @@ jobs:
           host: 'windows_arm64'
           target: 'desktop'
           arch: 'win64_msvc2022_arm64'
-          modules: 'qtpositioning qtwebchannel qtwebengine'
           cache: 'true'
-          cache-key-prefix: 'install-qt-action-win64_msvc2022_arm64'
-          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git'  # workaround for Qt6 WebEngine on Windows ARM64
+          cache-key-prefix: 'install-qt-action-win64_msvc2022_arm64-base'
 
       - name: Configure
         env:
@@ -152,7 +156,14 @@ jobs:
         shell: pwsh
         run: |
           .\scripts\deploy-windows.ps1 -TargetName "${{ env.TARGET_NAME }}" -DisplayName "${{ env.DISPLAY_NAME }}" -BuildDir "build" -Architecture "arm64" -Nightly ${{ github.event_name == 'workflow_dispatch' && inputs.core_nightly }}
-          Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath ${{ env.ARCHIVE_NAME }}.zip
+          $archivePath = "${{ env.ARCHIVE_NAME }}.zip"
+          if (Get-Command 7z.exe -ErrorAction SilentlyContinue) {
+            7z.exe a -tzip -mm=Deflate -mx=9 $archivePath "${{ env.DISPLAY_NAME }}"
+            if ($LASTEXITCODE -ne 0) { throw "7z.exe failed with exit code $LASTEXITCODE" }
+          } else {
+            Compress-Archive -Path "${{ env.DISPLAY_NAME }}" -DestinationPath $archivePath -CompressionLevel Optimal
+          }
+          Write-Host ("Archive size: {0:N2} MB" -f ((Get-Item $archivePath).Length / 1MB))
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

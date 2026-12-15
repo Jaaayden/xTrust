@@ -73,7 +73,31 @@ Type=Application
 Categories=Network;Security;
 EOF
 
-# Build AppImage
+# Build AppDir via linuxdeploy first, trim unused Qt locales/translations/plugins, then pack AppImage
 export EXTRA_QT_PLUGINS="waylandcompositor"
 export EXTRA_PLATFORM_PLUGINS="libqwayland.so"
-./linuxdeploy --appdir AppDir --output appimage --plugin qt
+./linuxdeploy --appdir AppDir --plugin qt
+
+while IFS= read -r -d '' locales_dir; do
+    find "$locales_dir" -maxdepth 1 -type f -name '*.pak' \
+        ! -name 'zh-CN.pak' ! -name 'en-US.pak' -delete
+done < <(find AppDir -type d -name 'qtwebengine_locales' -print0 2>/dev/null)
+
+while IFS= read -r -d '' trans_dir; do
+    find "$trans_dir" -maxdepth 1 -type f -name '*.qm' \
+        ! -name '*zh_CN*.qm' ! -name '*en*.qm' -delete
+done < <(find AppDir -type d -name 'translations' -print0 2>/dev/null)
+
+rm -f \
+    AppDir/usr/plugins/imageformats/libqpdf.so \
+    AppDir/usr/plugins/imageformats/libqsvg.so \
+    AppDir/usr/plugins/imageformats/libqtiff.so \
+    AppDir/usr/plugins/imageformats/libqwebp.so \
+    AppDir/usr/plugins/iconengines/libqsvgicon.so
+
+strip --strip-unneeded "AppDir/usr/bin/$TARGET_NAME" >/dev/null 2>&1 || true
+
+echo "Trimmed AppDir size:"
+du -sh AppDir
+
+./linuxdeploy --appdir AppDir --output appimage

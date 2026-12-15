@@ -41,11 +41,7 @@ int main(int argc, char *argv[])
     QApplication::setFont(appFont);
 #endif
 
-#if defined(Q_OS_WINDOWS)
-    QString translateModule = "qt";
-#else
     QString translateModule = "qtbase";
-#endif
     QTranslator qtTranslator;
     QString translationsPath = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
     qDebug() << "Translations path:" << translationsPath << "module:" << translateModule;

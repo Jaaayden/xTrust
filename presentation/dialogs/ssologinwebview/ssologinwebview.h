@@ -9,7 +9,7 @@
 
 class QTimer;
 
-#if !defined(Q_OS_MACOS)
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
 class QWebChannel;
 class QWebEnginePage;
 class QWebEngineProfile;
@@ -76,7 +76,7 @@ public:
     );
     QVariant runJavaScriptForTesting(const QString &script, int timeoutMs = 3000);
 
-#if !defined(Q_OS_MACOS)
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
     QWebEngineProfile *profile() const;
     QWebEnginePage *page() const;
 #endif
@@ -115,9 +115,24 @@ private:
     bool macHasPersistentCookieStorage() const;
     bool macLoadHtmlForTesting(const QString &html, const QUrl &baseUrl, int timeoutMs);
     QVariant macRunJavaScriptForTesting(const QString &script, int timeoutMs);
-    void handleMacUrlChanged(const QUrl &url);
+#elif defined(Q_OS_WIN)
+    friend struct WinWebViewPrivate;
+    void setupWinWebView(const QString &profileId);
+    void destroyWinWebView();
+    void loadWinUrl(const QUrl &url);
+    void evaluateWinJavaScript(const QString &script);
+    void winGoBack();
+    void winGoForward();
+    void winReload();
+    QUrl winCurrentUrl() const;
+    bool winHasPersistentCookieStorage() const;
+    bool winLoadHtmlForTesting(const QString &html, const QUrl &baseUrl, int timeoutMs);
+    QVariant winRunJavaScriptForTesting(const QString &script, int timeoutMs);
 #else
     void setupProfilePage(const QString &profileId);
+#endif
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    void handleNativeUrlChanged(const QUrl &url);
 #endif
     void setupConnections();
     void onPageLoadFinished(bool ok);
@@ -130,6 +145,8 @@ private:
     Ui::SsoLoginWebView *ui;
 #if defined(Q_OS_MACOS)
     struct MacWebViewPrivate *macPrivate = nullptr;
+#elif defined(Q_OS_WIN)
+    struct WinWebViewPrivate *winPrivate = nullptr;
 #else
     QWebEngineView *webEngineView = nullptr;
     QWebEngineProfile *webEngineProfile = nullptr;

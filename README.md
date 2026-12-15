@@ -47,7 +47,7 @@
 - **Web SSO 自动与静默登录**：支持 CAS / OAuth2 单点登录，各配置 Cookie 独立持久化；可记住凭据自动填充，并支持后台静默认证（仅在需要图形验证码等人工交互时自动弹出窗口）。
 - **多配置并发与端口防冲突**：支持同时连接多个 VPN 配置，新建配置时自动分配不冲突的本地端口；启动前自动检查本地端口冲突与 TUN 互斥约束；支持按配置筛选运行日志、一键复制本地代理地址。
 - **完善的网络与代理能力**：提供本地 SOCKS5 / HTTP 代理、局域网共享（绑定 `[::]`）、系统代理与 Proxy Bypass、内置 `http://xtrust.health.invalid/` 零流量虚拟测活域名、定时保活、多线路自动优选、Shadowsocks / 直连前置代理、本地 DNS 监听、TCP/UDP 端口转发及 TUN 虚拟网卡模式（支持系统路由、DNS 劫持与 aTrust Fake IP）。
-- **轻量原生体验**：自动适配系统浅色 / 深色主题；macOS 使用系统原生 `WKWebView` 替代 QtWebEngine，安装包体积仅约 20 MB，并支持一体化透明标题栏、顶部菜单栏图标与 Dock 图标独立开关；Windows / Linux 支持系统托盘后台驻留。
+- **轻量原生体验**：自动适配系统浅色 / 深色主题；macOS 使用系统原生 `WKWebView`、Windows 使用系统原生 Edge `WebView2` 替代 QtWebEngine（安装包均约 20 MB），macOS 还支持一体化透明标题栏、顶部菜单栏图标与 Dock 图标独立开关；Windows / Linux 支持系统托盘后台驻留。
 - **配置迁移、备份与自动更新**：首次启动自动无损迁移旧版 **EZ4Connect** 配置；支持单配置 `.ini` 与多配置 `.json` 合集导入导出（支持关闭「导出时包含密码与密钥」以脱敏导出）；内置应用内更新检查、下载与 `SHA256SUMS.txt` 校验安装。
 
 ## 安装与下载
@@ -108,7 +108,7 @@ xTrust = socks5, 127.0.0.1, 11080, test-url=http://xtrust.health.invalid/
 ### 构建依赖
 
 - CMake >= 3.12 与支持 C++17 的编译器
-- Qt 6 >= 6.5（CI 使用 `6.10.3`）：需包含 `Core`、`Concurrent`、`Gui`、`Widgets`、`Network`；Windows 与 Linux 还需 `WebEngineWidgets`、`WebChannel`（macOS 直接链接原生 `WebKit`、`Cocoa` 与 `UserNotifications` 框架）
+- Qt 6 >= 6.5（CI 使用 `6.10.3`）：需包含 `Core`、`Concurrent`、`Gui`、`Widgets`、`Network`；Linux 还需 `WebEngineWidgets`、`WebChannel`（macOS 直接链接原生 `WebKit`、`Cocoa` 与 `UserNotifications` 框架；Windows 使用 Microsoft Edge WebView2 SDK，构建时自动从 NuGet 获取）
 - 运行时核心：[`xtrust-core`](https://github.com/Jaaayden/xtrust-core) 可执行文件，放置在 `xTrust` 同级目录（macOS 为 `xTrust.app/Contents/MacOS/`）或系统 `PATH` 中；各平台打包脚本位于 [`scripts/`](scripts/)。
 
 ### 编译与测试

@@ -153,7 +153,7 @@ struct MacWebViewPrivate
     {
         if (owner != nullptr)
         {
-            owner->handleMacUrlChanged(url);
+            owner->handleNativeUrlChanged(url);
         }
     }
 
