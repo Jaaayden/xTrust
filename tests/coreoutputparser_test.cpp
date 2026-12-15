@@ -17,12 +17,16 @@ bool recognizesCoreProtocol()
     const QList<ParserCase> cases{
         {"SUDO_ASK_PASS", CoreOutputEvent::AskSudoPassword},
         {"Graph check code saved to /tmp/graph.jpg", CoreOutputEvent::GraphCaptcha},
+        {"Please enter the graph check code JSON: ", CoreOutputEvent::GraphCaptchaPrompt},
         {"Please enter the SMS verification code: ", CoreOutputEvent::SmsCodeWithSkipOption},
         {"Please enter your SMS code:", CoreOutputEvent::SmsCode},
         {"Please enter your TOTP code:", CoreOutputEvent::TotpCode},
+        {"Please enter the TOTP token: ", CoreOutputEvent::TotpCode},
         {"Please enter the callback url:", CoreOutputEvent::SsoCallback},
+        {"Please enter the callback URL: ", CoreOutputEvent::SsoCallback},
         {"VPN client started", CoreOutputEvent::ClientStarted},
         {"graph check code still required after second login attempt", CoreOutputEvent::CaptchaFailed},
+        {"captcha verification failed after 5 attempts", CoreOutputEvent::CaptchaFailed},
         {"Access is denied.", CoreOutputEvent::AccessDenied},
         {"listen failed on 127.0.0.1", CoreOutputEvent::ListenFailed},
         {"Invalid username or password!", CoreOutputEvent::InvalidCredentials},
@@ -70,11 +74,14 @@ bool recognizesInteractivePromptsBeforeNewline()
 {
     const QList<QByteArray> prompts{
         "SUDO_ASK_PASS",
+        "Please enter the graph check code JSON:",
         "Please enter the SMS verification code: ",
         "Please enter your SMS code:",
         "Please enter your TOTP code:",
+        "Please enter the TOTP token:",
         "Please enter rand code:",
         "Please enter the callback url:",
+        "Please enter the callback URL:",
     };
     for (const QByteArray &prompt : prompts)
     {

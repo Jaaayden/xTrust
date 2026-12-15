@@ -23,6 +23,8 @@ public:
     void writeInput(const QByteArray &data) override;
 
 private:
+    friend struct CoreProcessRunnerTestAccess;
+
     QString copyCoreForAppImage(const QString &programPath);
 
     void processOutput(CoreOutputBuffer &buffer, const QByteArray &data, bool flushPending = false);
@@ -39,6 +41,8 @@ private:
 
     CoreOutputBuffer standardOutputBuffer;
     CoreOutputBuffer standardErrorBuffer;
+    QString currentGraphCodeFile;
+    bool pendingGraphCaptchaReply = false;
     bool stopRequested = false;
     bool authExpiredReported = false;
     bool connectionEstablishedReported = false;

@@ -7,6 +7,7 @@
 #include <qcontainerfwd.h>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QTimer>
@@ -50,6 +51,7 @@ CoreProcessRunner::CoreProcessRunner(QObject *parent)
         stopRequested = false;
         authExpiredReported = false;
         connectionEstablishedReported = false;
+        pendingGraphCaptchaReply = false;
         qInfo().noquote() << "退出原因：进程已结束";
         emit finished();
     });
@@ -153,7 +155,22 @@ void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
             emit askSudoPass();
             break;
         case CoreOutputEvent::GraphCaptcha:
-            emit graphCaptcha(CoreOutputParser::graphCaptchaFile(line));
+        {
+            const QString graphFile = CoreOutputParser::graphCaptchaFile(line);
+            const QString resolvedFile = graphFile.isEmpty() ? currentGraphCodeFile : graphFile;
+            if (!pendingGraphCaptchaReply)
+            {
+                pendingGraphCaptchaReply = true;
+                emit graphCaptcha(resolvedFile);
+            }
+            break;
+        }
+        case CoreOutputEvent::GraphCaptchaPrompt:
+            if (!pendingGraphCaptchaReply && !currentGraphCodeFile.isEmpty())
+            {
+                pendingGraphCaptchaReply = true;
+                emit graphCaptcha(currentGraphCodeFile);
+            }
             break;
         case CoreOutputEvent::SmsCodeWithSkipOption:
             emit smsCode(true);
@@ -165,6 +182,16 @@ void CoreProcessRunner::processOutputLines(const QList<QByteArray> &lines)
             emit totpCode();
             break;
         case CoreOutputEvent::RandCode:
+            if (pendingGraphCaptchaReply)
+            {
+                break;
+            }
+            if (!currentGraphCodeFile.isEmpty() && QFileInfo::exists(currentGraphCodeFile))
+            {
+                pendingGraphCaptchaReply = true;
+                emit graphCaptcha(currentGraphCodeFile);
+                break;
+            }
             emit randCode();
             break;
         case CoreOutputEvent::RadiusCodeWithSkipOption:
@@ -264,6 +291,7 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
     stopRequested = false;
     authExpiredReported = false;
     connectionEstablishedReported = false;
+    pendingGraphCaptchaReply = false;
     ++processGeneration;
 
     CoreRuntimePaths runtimePaths;
@@ -276,6 +304,8 @@ void CoreProcessRunner::start(const ConnectionProfile &profile)
         tempDir->setAutoRemove(true);
     }
     runtimePaths.graphCodeFile = tempDir->filePath("graph.jpg");
+    currentGraphCodeFile = runtimePaths.graphCodeFile;
+    QFile::remove(currentGraphCodeFile);
 
     if (profile.endpoint.protocol == "atrust")
     {
@@ -358,6 +388,7 @@ void CoreProcessRunner::stop()
     if (!stopRequested)
     {
         stopRequested = true;
+        coreProcess->closeWriteChannel();
         coreProcess->terminate();
         const quint64 generationAtStop = processGeneration;
         QTimer::singleShot(3000, this, [this, generationAtStop]()
@@ -379,7 +410,11 @@ void CoreProcessRunner::stop()
 
 void CoreProcessRunner::writeInput(const QByteArray &data)
 {
-    coreProcess->write(data);
+    pendingGraphCaptchaReply = false;
+    if (coreProcess->state() != QProcess::NotRunning)
+    {
+        coreProcess->write(data);
+    }
 }
 
 CoreProcessRunner::~CoreProcessRunner()

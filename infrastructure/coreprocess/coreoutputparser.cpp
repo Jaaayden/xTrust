@@ -14,6 +14,10 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
     {
         return CoreOutputEvent::GraphCaptcha;
     }
+    if (output.contains("Please enter the graph check code JSON:"))
+    {
+        return CoreOutputEvent::GraphCaptchaPrompt;
+    }
     if (output.contains("Please enter the SMS verification code: "))
     {
         return CoreOutputEvent::SmsCodeWithSkipOption;
@@ -22,7 +26,7 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
     {
         return CoreOutputEvent::SmsCode;
     }
-    if (output.contains("Please enter your TOTP code:"))
+    if (output.contains("Please enter your TOTP code:") || output.contains("Please enter the TOTP token:"))
     {
         return CoreOutputEvent::TotpCode;
     }
@@ -35,7 +39,7 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
     {
         return CoreOutputEvent::RadiusCodeWithSkipOption;
     }
-    if (output.contains("Please enter the callback url:"))
+    if (output.contains("Please enter the callback url:", Qt::CaseInsensitive))
     {
         return CoreOutputEvent::SsoCallback;
     }
@@ -44,7 +48,8 @@ CoreOutputEvent CoreOutputParser::parse(const QString &output)
         return CoreOutputEvent::ClientStarted;
     }
     if (output.contains("graph check code still required after second login attempt") ||
-        output.contains("The characters are incorrect or has expired!"))
+        output.contains("The characters are incorrect or has expired!") ||
+        output.contains("captcha verification failed after "))
     {
         return CoreOutputEvent::CaptchaFailed;
     }
@@ -146,10 +151,13 @@ QString CoreOutputParser::graphCaptchaFile(const QString &output)
 bool CoreOutputParser::hasInteractivePrompt(const QByteArray &output)
 {
     return output.contains("SUDO_ASK_PASS")
+           || output.contains("Please enter the graph check code JSON:")
            || output.contains("Please enter the SMS verification code: ")
            || output.contains("Please enter your SMS code:")
            || output.contains("Please enter your TOTP code:")
+           || output.contains("Please enter the TOTP token:")
            || output.contains("Please enter rand code:")
            || output.contains("Please enter the RADIUS token:")
-           || output.contains("Please enter the callback url:");
+           || output.contains("Please enter the callback url:")
+           || output.contains("Please enter the callback URL:");
 }

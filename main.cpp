@@ -36,7 +36,9 @@ int main(int argc, char *argv[])
     );
 
 #if defined(Q_OS_WINDOWS)
-    QApplication::setFont(QFont("Microsoft YaHei UI", QApplication::font().pointSize()));
+    QFont appFont = QApplication::font();
+    appFont.setFamily(QStringLiteral("Microsoft YaHei UI"));
+    QApplication::setFont(appFont);
 #endif
 
 #if defined(Q_OS_WINDOWS)

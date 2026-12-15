@@ -10,6 +10,7 @@ enum class CoreOutputEvent
     None,
     AskSudoPassword,
     GraphCaptcha,
+    GraphCaptchaPrompt,
     SmsCodeWithSkipOption,
     SmsCode,
     TotpCode,

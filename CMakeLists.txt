@@ -216,6 +216,24 @@ if(BUILD_TESTING)
     target_link_libraries(coreoutputbuffer_test Qt::Core)
     add_test(NAME coreoutputbuffer_test COMMAND coreoutputbuffer_test)
 
+    add_executable(coreprocessrunner_test
+        tests/coreprocessrunner_test.cpp
+        application/coreprocess.h
+        infrastructure/coreprocess/coreprocessrunner.cpp
+        infrastructure/coreprocess/corecommandbuilder.cpp
+        infrastructure/coreprocess/consoleoutputdecoder.cpp
+        infrastructure/coreprocess/coreoutputbuffer.cpp
+        infrastructure/coreprocess/coreoutputparser.cpp
+        infrastructure/platform/privileges.cpp
+        infrastructure/storage/applicationpaths.cpp
+    )
+    target_include_directories(coreprocessrunner_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(coreprocessrunner_test Qt::Core)
+    if(WIN32)
+        target_link_libraries(coreprocessrunner_test shell32)
+    endif()
+    add_test(NAME coreprocessrunner_test COMMAND coreprocessrunner_test)
+
     add_executable(settingsprofileloader_test
         tests/settingsprofileloader_test.cpp
         infrastructure/settings/settingsprofileloader.cpp
